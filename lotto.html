@@ -17,6 +17,17 @@
   body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
   .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; }
   h1 { margin: 0 0 4px; font-size: 26px; }
+  .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .page-head .sub { margin-bottom: 0; }
+  .last-win { margin-left: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; padding: 12px 14px; border-radius: 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font: inherit; text-align: right;
+    box-shadow: 0 2px 10px rgba(20,30,60,.06); transition: transform .15s, box-shadow .15s; }
+  .last-win:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(20,30,60,.12); }
+  .lw-head { font-size: 13px; } .lw-head b { color: var(--accent); font-size: 14px; }
+  .lw-balls { display: flex; gap: 4px; align-items: center; }
+  .lw-balls .plus { font-size: 15px; margin: 0 1px; }
+  @media (max-width: 640px) { .last-win { margin-left: 0; width: 100%; align-items: flex-start; text-align: left; }
+    .lw-balls .ball.sm { width: 30px; height: 30px; font-size: 13px; } }
   .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
   .tab { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 9px 16px; border-radius: 999px; cursor: pointer; font-size: 14px; }
@@ -190,8 +201,13 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>🎱 로또 6/45 추첨기</h1>
-  <p class="sub">1~45 중 중복 없이 6개 + 보너스 1개를 뽑습니다.<br>추첨 기록은 이 브라우저에 자동 저장됩니다.</p>
+  <div class="page-head">
+    <div>
+      <h1>🎱 로또 6/45 추첨기</h1>
+      <p class="sub">1~45 중 중복 없이 6개 + 보너스 1개를 뽑습니다.<br>추첨 기록은 이 브라우저에 자동 저장됩니다.</p>
+    </div>
+    <button class="last-win" id="lastWin" hidden title="눌러서 이 회차 추첨 장면 재현"></button>
+  </div>
 
   <div class="tabs">
     <button class="tab active" data-tab="draw">추첨</button>
@@ -988,6 +1004,22 @@ async function runDraw(order, opts = {}) {
   setBusy(false);
 }
 document.getElementById('drawBtn').onclick = () => runDraw(drawUnique(7));
+
+/* ---------- 우측 상단: 이전 회차 1등 번호 ---------- */
+(function renderLastWin() {
+  const el = document.getElementById('lastWin');
+  if (!REAL.length) return;
+  const d = REAL[REAL.length - 1];
+  el.innerHTML = `<span class="lw-head"><b>${d.r}회</b> 1등 당첨번호 <span class="muted">${d.d.replace(/-/g, '.')}</span></span>
+    <span class="lw-balls">${d.nums.map(n => ballHTML(n, true)).join('')}<span class="plus">+</span>${ballHTML(d.bonus, true)}</span>`;
+  el.hidden = false;
+  el.onclick = () => {
+    showTab('draw');
+    document.getElementById('replayRound').value = d.r;
+    document.getElementById('replayBtn').click();
+    document.querySelector('.machine').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+})();
 
 /* ---------- 실제 회차 재현 ---------- */
 (function setupReplay() {
