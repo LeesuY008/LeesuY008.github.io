@@ -635,6 +635,21 @@ function returnBalls() {
   }));
 }
 
+// 공을 출구로 내보냄 (state: drum → out)
+function startExit(b, dur) {
+  Object.assign(b, { state: 'out', target: false, sx: b.x, sy: b.y, sax: b.ax, say: b.ay, t0: performance.now(), dur });
+  if (b.onExit) { const f = b.onExit; b.onExit = null; f(); }
+}
+// 뽑힐 공이 바람을 타고 출구까지 올라와 튜브로 빠져나갈 때까지 기다림
+function captureBall(b, sp) {
+  return new Promise(res => {
+    Object.assign(b, { target: true, tStart: performance.now(), sp });
+    // 너무 오래 못 올라오면 그 자리에서 빨려 나가게 (안전장치)
+    const force = setTimeout(() => { if (b.state === 'drum') startExit(b, 1300 * sp); }, Math.max(4500, 7000 * sp));
+    b.onExit = () => { clearTimeout(force); setTimeout(res, b.dur); };
+  });
+}
+
 function physics(dt) {
   blower += (blowerTarget - blower) * Math.min(1, dt * 2.5);
   const g = 1100, damp = blower > 0.05 ? 0.996 : 0.985;
@@ -651,9 +666,21 @@ function physics(dt) {
         b.vy -= blower * 600 * depth * dt;
       }
     }
+    if (b.target && blower > 0.3) {
+      // 이번에 뽑힐 공: 바람을 조금 더 잘 타서 드럼 위쪽 출구 근처로 떠오름 (시간이 지날수록 강해짐)
+      const s = Math.min(1.6, 0.35 + (performance.now() - b.tStart) / (900 * b.sp));
+      if (b.y > CY - R * 0.15 && Math.random() < dt * 4 * s) {
+        b.vy = -(620 + Math.random() * 380); b.vx = (CX - b.x) * 2 + (Math.random() - 0.5) * 160;
+      }
+      if (b.y < CY + R * 0.2) {
+        b.vx += (CX - b.x) * 5 * s * dt;          // 출구(가운데) 쪽으로 기류가 모임
+        b.vy -= 950 * s * dt;                      // 위쪽 흡입구로 끌려 올라감
+      }
+    }
     b.vx *= damp; b.vy *= damp;
     b.x += b.vx * dt; b.y += b.vy * dt;
     b.ax += b.vx * dt / BR; b.ay += b.vy * dt / BR;   // 굴러가는 회전
+    if (b.target && Math.hypot(b.x - CX, b.y - (EXIT_Y + BR + 4)) < BR * 2.4) startExit(b, 950 * b.sp);
     const dx = b.x - CX, dy = b.y - CY, d = Math.hypot(dx, dy), lim = R - BR - 3;
     if (d > lim) {
       const nx = dx / d, ny = dy / d;
@@ -871,17 +898,19 @@ function render(now) {
   for (const b of balls) {
     if (b.state !== 'out') continue;
     const t = Math.min(1, (now - b.t0) / b.dur);
+    const ex = CX, ey = EXIT_Y + BR + 4;
+    const near = Math.hypot(b.sx - ex, b.sy - ey) < 70, split = near ? 0.22 : 0.5;
     let x, y, k;
-    if (t < 0.5) {                       // 드럼 안에서 출구로 빨려 올라감 (곡선 경로)
-      k = easeInOut(t / 0.5);
-      const ex = CX, ey = EXIT_Y + BR + 4, mx = b.sx * 0.3 + CX * 0.7, my = Math.min(b.sy, ey) - 50;
+    if (t < split) {                     // 출구로 빨려 들어감
+      k = easeInOut(t / split);
+      const mx = near ? (b.sx + ex) / 2 : b.sx * 0.3 + CX * 0.7, my = near ? (b.sy + ey) / 2 : Math.min(b.sy, ey) - 50;
       x = (1 - k) ** 2 * b.sx + 2 * (1 - k) * k * mx + k * k * ex;
       y = (1 - k) ** 2 * b.sy + 2 * (1 - k) * k * my + k * k * ey;
     } else {                             // 튜브를 타고 올라감
-      k = easeInOut((t - 0.5) / 0.5);
-      x = CX; y = EXIT_Y + BR + 4 + (TUBE_TOP + BR + 6 - EXIT_Y - BR - 4) * k;
+      k = easeInOut((t - split) / (1 - split));
+      x = CX; y = ey + (TUBE_TOP + BR + 6 - ey) * k;
     }
-    const f = Math.min(1, t / 0.5);
+    const f = Math.min(1, t / split);
     const ax = b.sax + (toFront(b.sax) - b.sax) * f, ay = b.say + (toFront(b.say) - b.say) * f;
     const glow = ctx.createRadialGradient(x, y, BR * .6, x, y, BR * 2.4);
     glow.addColorStop(0, 'rgba(255,214,90,.75)'); glow.addColorStop(1, 'rgba(255,214,90,0)');
@@ -979,8 +1008,7 @@ async function runDraw(order, opts = {}) {
   for (let i = 0; i < 7; i++) {
     setStatus(head + (i < 6 ? `<span class="muted">${i + 1}번째 공</span> 추첨 중...` : `<span class="muted">보너스 공</span> 추첨 중...`));
     const b = balls.find(x => x.n === order[i]);
-    Object.assign(b, { state: 'out', sx: b.x, sy: b.y, sax: b.ax, say: b.ay, t0: performance.now(), dur: 1500 * sp });
-    await sleep(1500 * sp);
+    await captureBall(b, sp);            // 바람을 타고 맨 위 출구까지 올라온 공이 튜브로 빨려 나감
     b.state = 'gone';
     await flyToSlot(order[i], slots[i], Math.max(450, 800 * sp));
     slots[i].innerHTML = ballHTML(order[i], false, 'land');
