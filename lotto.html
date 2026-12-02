@@ -131,6 +131,21 @@
   .st-count b { font-size: 22px; color: var(--accent); } .st-count small { color: var(--muted); margin-left: 1px; }
   .tag.closed { background: #f1f3f5; color: #868e96; }
   mark { background: #ffec99; color: inherit; border-radius: 3px; padding: 0 1px; }
+  .replay-box { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+  .replay-title { font-weight: 700; font-size: 14px; }
+  .replay-box input { padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; }
+  .bt-progress { position: relative; height: 26px; border-radius: 9px; background: var(--accent-soft); margin-top: 12px; overflow: hidden; }
+  .bt-progress > div { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); opacity: .35; transition: width .15s; }
+  .bt-progress span { position: relative; display: block; text-align: center; line-height: 26px; font-size: 13px; }
+  .bt-table tr.theory td { color: var(--muted); border-top: 2px solid var(--line); }
+  .fair-verdict { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 14px; line-height: 1.7; }
+  .fair-verdict .tag { margin: 0 6px 0 0; }
+  .zbar { height: 50px; position: relative; margin: 4px 0; }
+  .zbar::after { content: ""; position: absolute; left: 15%; right: 15%; top: 50%; border-top: 1px solid var(--line); }
+  .zbar div { position: absolute; left: 50%; width: 14px; margin-left: -7px; border-radius: 3px; background: var(--muted); opacity: .55; }
+  .zbar div.up { bottom: 50%; } .zbar div.down { top: 50%; }
+  .zbar div.hi { background: #e03131; opacity: 1; } .zbar div.lo { background: #1971c2; opacity: 1; }
+  b.z.hi { color: #e03131; } b.z.lo { color: #1971c2; }
   .pager { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
   .pg { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 14px; }
   .pg[aria-current="page"] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
@@ -213,6 +228,16 @@
             <button class="btn ghost small" data-bulk="1000">1000회</button>
           </div>
           <p class="note" id="bulkMsg"></p>
+          <div class="replay-box" id="replayBox">
+            <div class="row">
+              <span class="replay-title">🎬 실제 회차 재현</span>
+              <input type="number" id="replayRound" min="1" aria-label="재현할 회차" style="width:96px">
+              <span class="muted">회</span>
+              <button class="btn ghost small" id="replayBtn">▶ 재현</button>
+              <button class="btn ghost small" id="replayLatest">최신 회차</button>
+            </div>
+            <p class="note" style="margin-top:6px">회차를 고르면 그 회차의 실제 당첨번호로 추첨 장면을 다시 보여줘요.<br>공식 데이터에는 번호가 나온 순서가 없어서, 본번호 6개는 무작위 순서로 나와요.<br>재현 결과는 추첨 기록에 저장되지 않아요.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -323,6 +348,36 @@
         추천 방법: 번호별 추정 확률로 후보 조합 3만 개를 만들고, 분석 기간의 실제 당첨 패턴(홀짝 비율, 고저 비율, 합계 구간, 연번 개수, 이월수 개수)과 얼마나 비슷한지 점수를 매겨 상위 조합을 고릅니다.<br>비슷한 조합만 나오지 않도록 세트끼리는 최대 3개까지만 겹치게 했습니다.<br><br>
         ※ 로또는 매 회차가 독립적인 무작위 추첨이라, 실제로는 어떤 조합이든 1등 확률이 1/8,145,060으로 같습니다.<br>분석 결과는 재미로 참고해 주세요.
       </p>
+    </div>
+
+    <div class="card">
+      <h2>예측 방법 검증 <span class="muted">(백테스트)</span></h2>
+      <p class="muted" style="margin:-6px 0 12px">위의 추천 방식을 과거 회차에 거꾸로 적용해, 실제로 무작위보다 잘 맞았는지 확인해요.<br>각 회차는 그 회차 직전까지의 데이터만 보고 예측해요.</p>
+      <div class="row">
+        <select id="btN" aria-label="검증 회차 수">
+          <option value="50">최근 50회 검증</option>
+          <option value="100" selected>최근 100회 검증</option>
+          <option value="200">최근 200회 검증</option>
+        </select>
+        <span class="muted">회차마다 방식별 5세트</span>
+        <button class="btn" id="btRun">검증 시작</button>
+        <button class="btn ghost" id="btStop" style="display:none">중지</button>
+      </div>
+      <div class="bt-progress" id="btProgress" hidden><div id="btBar"></div><span id="btText"></span></div>
+      <div id="btOut" style="margin-top:12px"></div>
+      <p class="note">분석 기간 설정(최근 5년 등)과 같은 길이의 직전 데이터로 예측해요.<br>속도를 위해 회차마다 후보 조합을 3천 개만 만들어요.<br>평균 맞춘 개수가 이론값(0.8개)과 표준오차 2배 이상 차이 나야 의미 있는 차이로 봐요.</p>
+    </div>
+
+    <div class="card">
+      <h2>번호 쏠림 검정 <span class="muted">(공정성)</span></h2>
+      <p class="muted" style="margin:-6px 0 12px" id="fairInfo"></p>
+      <div class="stats-grid" id="fairSummary"></div>
+      <div class="fair-verdict" id="fairVerdict"></div>
+      <h3>번호별 편차 <span class="muted">(기대보다 많이 나오면 위, 적게 나오면 아래)</span></h3>
+      <div class="freq" id="fairGrid"></div>
+      <h3>홀수 개수 분포 <span class="muted">(실제 vs 이론)</span></h3>
+      <div class="scroll" style="max-height:none"><table class="report-table" id="fairOdd"></table></div>
+      <p class="note">카이제곱 적합도 검정으로 45개 번호가 고르게 나왔는지 확인해요.<br>한 회차에 6개를 중복 없이 뽑는 점을 반영해 통계량을 보정했어요(×44/39).<br>p값이 0.05보다 작으면 우연으로 보기 어려운 쏠림이 있다는 뜻이에요.<br>편차 z가 ±2.5를 넘는 번호는 색으로 표시해요.</p>
     </div>
   </section>
 
@@ -884,25 +939,29 @@ function confetti() {
 function setBusy(b) {
   drawing = b;
   document.getElementById('drawBtn').disabled = b;
+  document.getElementById('replayBtn').disabled = b;
+  document.getElementById('replayLatest').disabled = b;
   document.querySelectorAll('[data-bulk]').forEach(x => x.disabled = b);
   document.getElementById('cartFromDraw').disabled = b || !history.length;
 }
 
-document.getElementById('drawBtn').onclick = async function () {
+// order: 뽑을 순서대로 7개 (본번호 6개 + 보너스). opts.replay 가 있으면 실제 회차 재현
+async function runDraw(order, opts = {}) {
   if (drawing) return;
   setBusy(true);
   document.getElementById('bulkMsg').textContent = '';
   const sp = +document.getElementById('speed').value;
-  const order = drawUnique(7);          // 결과는 미리 공정하게 결정 (중복 없음)
+  const rp = opts.replay;
+  const head = rp ? `<span class="muted">${rp.r}회 재현 ·</span> ` : '';
   emptyTray(); drawnCount = 0;
   const slots = traySlots();
   if (balls.some(b => b.state !== 'drum')) { setStatus('공을 다시 넣는 중...'); returnBalls(); await sleep(700 * sp); }
-  setStatus('🌀 공기를 불어 넣어 공을 섞는 중...');
+  setStatus(rp ? `🎬 ${rp.r}회 (${rp.d}) 실제 추첨 재현` : '🌀 공기를 불어 넣어 공을 섞는 중...');
   blowerTarget = 1;
   await sleep(2800 * sp);
   const got = [];
   for (let i = 0; i < 7; i++) {
-    setStatus(i < 6 ? `<span class="muted">${i + 1}번째 공</span> 추첨 중...` : `<span class="muted">보너스 공</span> 추첨 중...`);
+    setStatus(head + (i < 6 ? `<span class="muted">${i + 1}번째 공</span> 추첨 중...` : `<span class="muted">보너스 공</span> 추첨 중...`));
     const b = balls.find(x => x.n === order[i]);
     Object.assign(b, { state: 'out', sx: b.x, sy: b.y, sax: b.ax, say: b.ay, t0: performance.now(), dur: 1500 * sp });
     await sleep(1500 * sp);
@@ -910,7 +969,7 @@ document.getElementById('drawBtn').onclick = async function () {
     await flyToSlot(order[i], slots[i], Math.max(450, 800 * sp));
     slots[i].innerHTML = ballHTML(order[i], false, 'land');
     drawnCount = i + 1; got.push(order[i]);
-    setStatus(i < 6 ? `${i + 1}번째 번호 <b>${order[i]}</b>` : `보너스 번호 <b>${order[i]}</b>`);
+    setStatus(head + (i < 6 ? `${i + 1}번째 번호 <b>${order[i]}</b>` : `보너스 번호 <b>${order[i]}</b>`));
     if (i === 5) {
       await sleep(500 * sp);
       [...got].sort((a, b) => a - b).forEach((n, k) => slots[k].innerHTML = ballHTML(n, false, 'resort'));
@@ -918,12 +977,35 @@ document.getElementById('drawBtn').onclick = async function () {
     if (i < 6) await sleep(600 * sp);
   }
   blowerTarget = 0;
-  const d = { nums: order.slice(0, 6).sort((a, b) => a - b), bonus: order[6], time: Date.now() };
-  addHistory([d]);
-  setStatus(`🎉 ${history.length}회차 추첨 완료!`);
+  if (rp) {
+    setStatus(`✅ ${rp.r}회 (${rp.d}) 실제 당첨번호와 같아요`);
+  } else {
+    const d = { nums: order.slice(0, 6).sort((a, b) => a - b), bonus: order[6], time: Date.now() };
+    addHistory([d]);
+    setStatus(`🎉 ${history.length}회차 추첨 완료!`);
+  }
   confetti();
   setBusy(false);
-};
+}
+document.getElementById('drawBtn').onclick = () => runDraw(drawUnique(7));
+
+/* ---------- 실제 회차 재현 ---------- */
+(function setupReplay() {
+  const box = document.getElementById('replayBox'), inp = document.getElementById('replayRound');
+  if (!REAL.length) { box.style.display = 'none'; return; }
+  const first = REAL[0].r, last = REAL[REAL.length - 1].r;
+  inp.min = first; inp.max = last; inp.value = last;
+  const play = () => {
+    const r = Math.round(+inp.value), d = REAL.find(x => x.r === r);
+    if (!d) return toast(`${first}~${last}회 사이로 입력해 주세요.`);
+    const main = [...d.nums];
+    for (let i = main.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [main[i], main[j]] = [main[j], main[i]]; }
+    runDraw([...main, d.bonus], { replay: d });
+  };
+  document.getElementById('replayBtn').onclick = play;
+  document.getElementById('replayLatest').onclick = () => { inp.value = last; play(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') play(); });
+})();
 
 document.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
   if (drawing) return;
@@ -1194,7 +1276,8 @@ function renderAnalysis() {
     info.innerHTML = src === 'real'
       ? '⚠️ 당첨번호 데이터(lotto_data.js)를 찾지 못했습니다.<br>같은 폴더에서 <code>python3 update_lotto_data.py</code>를 실행해 주세요.'
       : '아직 추첨 기록이 없어요.<br>추첨 탭에서 먼저 추첨해 보세요.';
-    ['anaSummary', 'aHot', 'aCold', 'aRecent', 'aGap', 'aStreak', 'aPairs', 'probGrid'].forEach(id => document.getElementById(id).innerHTML = '');
+    ['anaSummary', 'aHot', 'aCold', 'aRecent', 'aGap', 'aStreak', 'aPairs', 'probGrid', 'fairSummary', 'fairVerdict', 'fairGrid', 'fairOdd'].forEach(id => document.getElementById(id).innerHTML = '');
+    document.getElementById('fairInfo').textContent = '';
     curA = null; return;
   }
   const A = curA = analyze(rows);
@@ -1229,9 +1312,152 @@ function renderAnalysis() {
       <div class="fbar"><div style="height:${P[n] / max * 100}%"></div></div>
       <b>${pct(P[n])}</b><div class="muted">${A.cnt[n]}회 · ${A.gap[n] === 0 ? '직전' : A.gap[n] + '회째'}</div>
     </div>`).join('');
+  renderFairness(rows, A, src);
 }
 document.getElementById('src').onchange = () => { renderAnalysis(); document.getElementById('predictOut').innerHTML = ''; };
 document.getElementById('period').onchange = () => { renderReport(); renderAnalysis(); document.getElementById('predictOut').innerHTML = ''; };
+
+/* =========================================================
+   통계 도우미 (카이제곱 p값)
+   ========================================================= */
+function lnGamma(z) {
+  const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lnGamma(1 - z);
+  z -= 1; let x = c[0];
+  for (let i = 1; i < g + 2; i++) x += c[i] / (z + i);
+  const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+// 정규화 상부 불완전 감마 Q(a, x)
+function gammaQ(a, x) {
+  if (x <= 0) return 1;
+  if (x < a + 1) {
+    let sum = 1 / a, del = sum, ap = a;
+    for (let n = 0; n < 500; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-14) break; }
+    return Math.max(0, 1 - sum * Math.exp(-x + a * Math.log(x) - lnGamma(a)));
+  }
+  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 500; i++) {
+    const an = -i * (i - a); b += 2;
+    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d; const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 1e-14) break;
+  }
+  return Math.exp(-x + a * Math.log(x) - lnGamma(a)) * h;
+}
+const chi2P = (x, df) => gammaQ(df / 2, x / 2);
+const comb = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
+
+/* ---------- 번호 쏠림 검정 ---------- */
+function renderFairness(rows, A, src) {
+  const N = rows.length, p = 6 / 45, E = N * p;
+  const nums = Array.from({ length: 45 }, (_, i) => i + 1);
+  const raw = nums.reduce((t, n) => t + (A.cnt[n] - E) ** 2 / E, 0);
+  const stat = raw * 44 / 39, df = 44, pv = chi2P(stat, df);
+  const sd = Math.sqrt(N * p * (1 - p));
+  const z = Array(46).fill(0); nums.forEach(n => z[n] = (A.cnt[n] - E) / sd);
+  const outl = nums.filter(n => Math.abs(z[n]) > 2.5);
+  document.getElementById('fairInfo').textContent = src === 'real'
+    ? `${rows[0].r}~${rows[rows.length - 1].r}회 실제 1등 번호 ${N}회 기준` : `내 추첨 기록 ${N}회 기준`;
+  document.getElementById('fairSummary').innerHTML = `
+    <div class="stat"><span class="muted">번호당 기대 횟수</span><b>${E.toFixed(1)}회</b></div>
+    <div class="stat"><span class="muted">가장 많이 / 적게</span><b>${Math.max(...A.cnt.slice(1))} / ${Math.min(...A.cnt.slice(1))}회</b></div>
+    <div class="stat"><span class="muted">카이제곱 (자유도 44)</span><b>${stat.toFixed(1)}</b></div>
+    <div class="stat"><span class="muted">p값</span><b>${pv < 0.001 ? '< 0.001' : pv.toFixed(3)}</b></div>`;
+  const fair = pv >= 0.05;
+  document.getElementById('fairVerdict').innerHTML = N < 30
+    ? '<span class="tag down">데이터 부족</span> 회차가 적어서 판단하기 어려워요.<br>30회 이상일 때 의미가 있어요.'
+    : (fair
+      ? `<span class="tag same">고르게 나옴</span> p = ${pv.toFixed(2)}로 0.05보다 커요.<br>번호가 고르게 나왔고, 특정 번호로 쏠렸다고 보기 어려워요.`
+      : `<span class="tag up">쏠림 의심</span> p = ${pv < 0.001 ? '0.001 미만' : pv.toFixed(3)}로 0.05보다 작아요.<br>우연만으로 보기 어려운 차이가 있어요.`)
+    + (outl.length ? `<br>편차가 큰 번호: ${outl.map(n => `${n}번(${z[n] > 0 ? '+' : ''}${z[n].toFixed(1)})`).join(', ')}` : '<br>편차가 ±2.5를 넘는 번호는 없어요.');
+  const zmax = Math.max(3, ...nums.map(n => Math.abs(z[n])));
+  document.getElementById('fairGrid').innerHTML = nums.map(n => {
+    const h = Math.abs(z[n]) / zmax * 50, cls = z[n] > 2.5 ? 'hi' : z[n] < -2.5 ? 'lo' : '';
+    return `<div class="fcell ${cls ? 'top' : ''}" title="${n}번: ${A.cnt[n]}회 (기대 ${E.toFixed(1)}회)">
+      ${ballHTML(n, true)}
+      <div class="zbar"><div class="${z[n] >= 0 ? 'up' : 'down'} ${cls}" style="height:${h}%"></div></div>
+      <b class="z ${cls}">${z[n] >= 0 ? '+' : ''}${z[n].toFixed(1)}</b><div class="muted">${A.cnt[n]}회</div>
+    </div>`;
+  }).join('');
+  const total = comb(45, 6);
+  document.getElementById('fairOdd').innerHTML = `<thead><tr><th>홀수 개수</th><th>실제 회차</th><th>실제 비율</th><th>이론 비율</th><th>차이</th></tr></thead><tbody>` +
+    [0, 1, 2, 3, 4, 5, 6].map(k => {
+      const th = comb(23, k) * comb(22, 6 - k) / total, ob = (A.oddD[k] || 0) / N, d = (ob - th) * 100;
+      return `<tr><td>${k}개 (${k}:${6 - k})</td><td>${A.oddD[k] || 0}회</td><td>${pct(ob)}</td><td>${pct(th)}</td><td>${d >= 0 ? '+' : ''}${d.toFixed(1)}%p</td></tr>`;
+    }).join('') + '</tbody>';
+}
+
+/* ---------- 예측 방법 검증 (백테스트) ---------- */
+let btCancel = false;
+const BT_MODES = [['all', '종합 분석'], ['hot', '핫 번호 위주'], ['cold', '콜드·장기 미출현'], ['random', '완전 랜덤']];
+async function runBacktest() {
+  const out = document.getElementById('btOut');
+  if (REAL.length < 60) { out.innerHTML = '<p class="muted">실제 당첨번호 데이터가 부족해요.</p>'; return; }
+  const n = Math.min(+document.getElementById('btN').value, REAL.length - 50);
+  const years = +document.getElementById('period').value, K = 5;
+  const res = Object.fromEntries(BT_MODES.map(([m]) => [m, { hits: [], roundMeans: [], ranks: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, best: null }]));
+  const runBtn = document.getElementById('btRun'), stopBtn = document.getElementById('btStop');
+  const prog = document.getElementById('btProgress'), bar = document.getElementById('btBar'), txt = document.getElementById('btText');
+  btCancel = false; runBtn.disabled = true; stopBtn.style.display = ''; prog.hidden = false; out.innerHTML = '';
+  const start = REAL.length - n;
+  let done = 0;
+  for (let i = start; i < REAL.length; i++) {
+    if (btCancel) break;
+    const t = REAL[i];
+    let train = REAL.slice(0, i);
+    if (years) {
+      const c = new Date(t.d); c.setFullYear(c.getFullYear() - years);
+      const cs = c.toISOString().slice(0, 10);
+      train = train.filter(d => d.d > cs);
+    }
+    const A = analyze(train);
+    for (const [m] of BT_MODES) {
+      const R = res[m]; let tot = 0, cnt = 0;
+      for (const r of recommend(A, m, K, 3000)) {
+        const h = r.set.filter(x => t.nums.includes(x)).length, rk = rankOf(new Set(r.set), t);
+        R.hits.push(h); R.ranks[rk]++; tot += h; cnt++;
+        if (!R.best || h > R.best.h) R.best = { h, r: t.r, rk };
+      }
+      R.roundMeans.push(tot / Math.max(1, cnt));   // 같은 회차의 세트끼리는 독립이 아니라 회차 단위로 오차 계산
+    }
+    done++;
+    bar.style.width = `${done / n * 100}%`; txt.textContent = `${t.r}회 검증 중 · ${done}/${n}`;
+    await new Promise(r => setTimeout(r, 0));
+  }
+  runBtn.disabled = false; stopBtn.style.display = 'none'; prog.hidden = true;
+  if (!done) return;
+  const theoryWin = 1 - THEORY[0], mean0 = 0.8;
+  const rowsHtml = BT_MODES.map(([m, label]) => {
+    const R = res[m], k = R.hits.length, mean = R.hits.reduce((a, b) => a + b, 0) / k;
+    const rm = R.roundMeans, rmean = rm.reduce((a, b) => a + b, 0) / rm.length;
+    const se = Math.sqrt(rm.reduce((a, b) => a + (b - rmean) ** 2, 0) / Math.max(1, rm.length - 1)) / Math.sqrt(rm.length);
+    const ge3 = R.hits.filter(h => h >= 3).length, ge4 = R.hits.filter(h => h >= 4).length;
+    const diff = mean - mean0, sig = Math.abs(diff) > 2 * se;
+    R.mean = mean; R.se = se; R.sig = sig; R.diff = diff;
+    const tag = sig ? (diff > 0 ? '<span class="tag up">높음</span>' : '<span class="tag down">낮음</span>') : '<span class="tag same">차이 없음</span>';
+    return `<tr><td>${label}</td><td>${k.toLocaleString()}</td><td><b>${mean.toFixed(3)}</b>개 <span class="muted">± ${se.toFixed(3)}</span> ${tag}</td>
+      <td>${ge3}회 (${pct(ge3 / k, 2)})</td><td>${ge4}회</td><td>${R.best ? `${R.best.h}개 (${R.best.r}회)` : '-'}</td></tr>`;
+  }).join('');
+  const anySig = BT_MODES.filter(([m]) => m !== 'random' && res[m].sig && res[m].diff > 0).map(([, l]) => l);
+  const lowSig = BT_MODES.filter(([m]) => m !== 'random' && res[m].sig && res[m].diff < 0).map(([, l]) => l);
+  out.innerHTML = `
+    <p class="muted" style="margin:0 0 8px">${REAL[start].r}~${REAL[start + done - 1].r}회 · ${done}회차 × 방식별 ${K}세트${btCancel ? ' (중간에 멈춤)' : ''}</p>
+    <div class="scroll" style="max-height:none"><table class="report-table bt-table">
+      <thead><tr><th>방식</th><th>세트 수</th><th>평균 맞춘 개수</th><th>3개 이상 (5등 이상)</th><th>4개 이상</th><th>최고 성적</th></tr></thead>
+      <tbody>${rowsHtml}
+        <tr class="theory"><td>이론값 (무작위)</td><td>-</td><td><b>0.800</b>개</td><td>${pct(theoryWin, 2)}</td><td>${pct(1 - THEORY[0] - THEORY[5], 3)}</td><td>-</td></tr>
+      </tbody></table></div>
+    <div class="fair-verdict" style="margin-top:12px">${anySig.length
+      ? `<span class="tag up">눈여겨볼 결과</span> ${anySig.join(', ')} 방식이 이번 검증에서 이론값보다 높게 나왔어요.<br>다만 회차를 바꿔 다시 검증하면 사라지는 경우가 많아서, 우연일 가능성도 커요.`
+      : lowSig.length
+        ? `<span class="tag down">결론</span> 무작위보다 잘 맞힌 방식은 없었어요.<br>${lowSig.join(', ')} 방식은 오히려 이론값보다 낮게 나왔어요.<br>과거 데이터로 번호를 고르는 게 도움이 되지 않는다는 뜻이에요.`
+        : `<span class="tag same">결론</span> 어떤 방식도 무작위 선택(이론값 0.8개)과 의미 있는 차이가 없었어요.<br>과거 데이터로는 다음 회차를 예측할 수 없다는 뜻이에요.<br>예상 번호는 재미로 즐기고, 번호 선택은 자유롭게 해도 괜찮아요.`}</div>`;
+}
+document.getElementById('btRun').onclick = runBacktest;
+document.getElementById('btStop').onclick = () => { btCancel = true; };
 
 /* ---------- 예상 번호 추천 ---------- */
 function weightedPick(weights, k) {
@@ -1251,11 +1477,11 @@ function patternScore(set, A) {
   return L(A.oddD, oddCnt(set), 7) + L(A.highD, highCnt(set), 7) + L(A.sumB, sb, 25)
        + L(A.consD, Math.min(5, consecCnt(set)), 6) + L(A.carryD, carryCnt(set, A.last.nums), 7);
 }
-function recommend(A, mode, k) {
+function recommend(A, mode, k, nCand = 30000) {
   const P = numberProbs(A, mode);
   if (mode === 'random') return Array.from({ length: k }, () => ({ set: drawUnique(6).sort((a, b) => a - b), P }));
   const seen = new Set(), cands = [];
-  for (let i = 0; i < 30000; i++) {
+  for (let i = 0; i < nCand; i++) {
     const s = weightedPick(P, 6), key = s.join(',');
     if (seen.has(key)) continue; seen.add(key);
     const numScore = s.reduce((t, n) => t + Math.log(P[n]), 0);
