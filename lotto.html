@@ -231,11 +231,6 @@
           <div class="row" style="margin-top:18px">
             <button class="btn" id="drawBtn">추첨 시작</button>
             <button class="btn ghost" id="cartFromDraw" disabled>🛒 담기</button>
-            <select id="speed">
-              <option value="1">보통 속도</option>
-              <option value="0.45">빠르게</option>
-              <option value="1.8">천천히</option>
-            </select>
           </div>
           <div class="row" style="margin-top:10px">
             <span class="muted">애니메이션 없이 연속 추첨:</span>
@@ -990,12 +985,13 @@ function setBusy(b) {
   document.getElementById('cartFromDraw').disabled = b || !history.length;
 }
 
+const DRAW_SPEED = 0.45;   // 추첨 애니메이션 속도 (빠르게 고정)
 // order: 뽑을 순서대로 7개 (본번호 6개 + 보너스). opts.replay 가 있으면 실제 회차 재현
 async function runDraw(order, opts = {}) {
   if (drawing) return;
   setBusy(true);
   document.getElementById('bulkMsg').textContent = '';
-  const sp = +document.getElementById('speed').value;
+  const sp = DRAW_SPEED;
   const rp = opts.replay;
   const head = rp ? `<span class="muted">${rp.r}회 재현 ·</span> ` : '';
   emptyTray(); drawnCount = 0;
