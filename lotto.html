@@ -157,6 +157,13 @@
   .zbar div.up { bottom: 50%; } .zbar div.down { top: 50%; }
   .zbar div.hi { background: #e03131; opacity: 1; } .zbar div.lo { background: #1971c2; opacity: 1; }
   b.z.hi { color: #e03131; } b.z.lo { color: #1971c2; }
+  .bay-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .bay-controls input[type=range] { width: 180px; accent-color: var(--accent); }
+  .bay-chart-wrap { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 2px; overflow-x: auto; }
+  #bayChart { width: 100%; min-width: 560px; height: auto; display: block; }
+  .bay-grid { stroke: var(--line); stroke-width: 1; }
+  .bay-base { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .bay-ax { fill: var(--muted); font-size: 12px; }
   .pager { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
   .pg { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; font-size: 14px; }
   .pg[aria-current="page"] { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
@@ -420,6 +427,27 @@
       <h3>홀수 개수 분포 <span class="muted">(실제 vs 이론)</span></h3>
       <div class="scroll" style="max-height:none"><table class="report-table" id="fairOdd"></table></div>
       <p class="note">카이제곱 적합도 검정으로 45개 번호가 고르게 나왔는지 확인해요.<br>한 회차에 6개를 중복 없이 뽑는 점을 반영해 통계량을 보정했어요(×44/39).<br>p값이 0.05보다 작으면 우연으로 보기 어려운 쏠림이 있다는 뜻이에요.<br>편차 z가 ±2.5를 넘는 번호는 색으로 표시해요.</p>
+    </div>
+
+    <div class="card">
+      <h2>베이지안 분석 <span class="muted">(사후 확률)</span></h2>
+      <p class="muted" style="margin:-6px 0 12px" id="bayInfo"></p>
+      <div class="bay-controls">
+        <label for="bayPrior">사전 믿음 강도 <b id="bayPriorLabel"></b></label>
+        <input type="range" id="bayPrior" min="0" max="5" step="1" value="2">
+        <span class="muted">약함 ← → 강함</span>
+        <button class="btn ghost small" id="bayPlay">▶ 회차별 갱신 보기</button>
+      </div>
+      <div class="stats-grid" id="baySummary" style="margin-top:12px"></div>
+      <div class="bay-chart-wrap"><svg id="bayChart" viewBox="0 0 900 300" role="img" aria-label="번호별 사후 확률과 95% 신뢰구간"></svg></div>
+      <div class="fair-verdict" id="bayVerdict"></div>
+      <p class="note">
+        출발점(사전 믿음)은 공정한 추첨에서 번호마다 한 회차에 나올 확률 6/45 = 13.33%예요.<br>
+        사전 믿음 강도는 그 믿음을 가상의 몇 회차 분량만큼 믿고 시작할지를 뜻해요.<br>
+        회차가 쌓일 때마다 번호별 출현 기록으로 확률을 고쳐 나가요(베타-이항 모델).<br>
+        점은 사후 평균, 세로 막대는 95% 신뢰구간, 점선은 13.33%예요.<br>
+        베이즈 인자는 "번호마다 확률이 다르다(편향)"와 "모두 13.33%다(공정)" 중 데이터가 어느 쪽을 더 지지하는지 비교한 값이에요.
+      </p>
     </div>
   </section>
 
@@ -1445,7 +1473,8 @@ function renderAnalysis() {
     info.innerHTML = src === 'real'
       ? '⚠️ 당첨번호 데이터(lotto_data.js)를 찾지 못했습니다.<br>같은 폴더에서 <code>python3 update_lotto_data.py</code>를 실행해 주세요.'
       : '아직 추첨 기록이 없어요.<br>추첨 탭에서 먼저 추첨해 보세요.';
-    ['anaSummary', 'aHot', 'aCold', 'aRecent', 'aGap', 'aStreak', 'aPairs', 'probGrid', 'fairSummary', 'fairVerdict', 'fairGrid', 'fairOdd'].forEach(id => document.getElementById(id).innerHTML = '');
+    ['anaSummary', 'aHot', 'aCold', 'aRecent', 'aGap', 'aStreak', 'aPairs', 'probGrid', 'fairSummary', 'fairVerdict', 'fairGrid', 'fairOdd', 'baySummary', 'bayVerdict', 'bayChart'].forEach(id => document.getElementById(id).innerHTML = '');
+    document.getElementById('bayInfo').textContent = ''; bayRows = [];
     document.getElementById('fairInfo').textContent = '';
     curA = null; return;
   }
@@ -1482,6 +1511,7 @@ function renderAnalysis() {
       <b>${pct(P[n])}</b><div class="muted">${A.cnt[n]}회 · ${A.gap[n] === 0 ? '직전' : A.gap[n] + '회째'}</div>
     </div>`).join('');
   renderFairness(rows, A, src);
+  bayRows = rows; bayStop(); renderBayes();
 }
 document.getElementById('src').onchange = () => { renderAnalysis(); document.getElementById('predictOut').innerHTML = ''; };
 document.getElementById('period').onchange = () => { renderReport(); renderAnalysis(); document.getElementById('predictOut').innerHTML = ''; };
@@ -1518,6 +1548,121 @@ function gammaQ(a, x) {
 }
 const chi2P = (x, df) => gammaQ(df / 2, x / 2);
 const comb = (n, k) => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
+
+/* ---------- 베이지안 분석 (베타-이항 사후 확률) ---------- */
+// 정규화 불완전 베타 함수 I_x(a, b)
+function betacf(x, a, b) {
+  const qab = a + b, qap = a + 1, qam = a - 1;
+  let c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < 1e-300) d = 1e-300; d = 1 / d; let h = d;
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m;
+    let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300; c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < 1e-300) d = 1e-300; c = 1 + aa / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d;
+    const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break;
+  }
+  return h;
+}
+function betaI(x, a, b) {
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const lbt = lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x);
+  return x < (a + 1) / (a + b + 2) ? Math.exp(lbt) * betacf(x, a, b) / a : 1 - Math.exp(lbt) * betacf(1 - x, b, a) / b;
+}
+function betaQ(p, a, b) {           // 분위수 (이분법)
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 45; i++) { const m = (lo + hi) / 2; if (betaI(m, a, b) < p) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+const lnBeta = (a, b) => lnGamma(a) + lnGamma(b) - lnGamma(a + b);
+const BAY_PRIORS = [2, 10, 45, 100, 450, 1000];
+const P0 = 6 / 45;
+let bayRows = [], bayAnim = null;
+
+function bayesStats(rows, n0) {
+  const N = rows.length, cnt = Array(46).fill(0);
+  rows.forEach(d => d.nums.forEach(n => cnt[n]++));
+  const a0 = P0 * n0, b0 = (1 - P0) * n0, post = [];
+  for (let n = 1; n <= 45; n++) {
+    const a = a0 + cnt[n], b = b0 + N - cnt[n];
+    post[n] = { n, k: cnt[n], mean: a / (a + b), lo: betaQ(0.025, a, b), hi: betaQ(0.975, a, b), a, b };
+  }
+  // 베이즈 인자: 번호마다 '편향(θ~Beta(1,1))' vs '공정(θ=6/45)' 의 주변우도 비교 (45개 합)
+  let logBF = 0;
+  for (let n = 1; n <= 45; n++) {
+    const k = cnt[n];
+    logBF += lnBeta(1 + k, 1 + N - k) - lnBeta(1, 1) - (k * Math.log(P0) + (N - k) * Math.log(1 - P0));
+  }
+  return { N, post, log10BF: logBF / Math.LN10 };
+}
+
+function drawBayesChart(st) {
+  const svg = document.getElementById('bayChart');
+  const L = 46, Rr = 890, T = 12, B = 270, ymax = 0.30;
+  const y = v => B - Math.min(ymax, Math.max(0, v)) / ymax * (B - T);
+  const x = n => L + (n - 0.5) / 45 * (Rr - L);
+  let g = '';
+  for (const t of [0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30]) {
+    g += `<line x1="${L}" x2="${Rr}" y1="${y(t)}" y2="${y(t)}" class="bay-grid"/><text x="${L - 8}" y="${y(t) + 4}" class="bay-ax" text-anchor="end">${Math.round(t * 100)}%</text>`;
+  }
+  g += `<line x1="${L}" x2="${Rr}" y1="${y(P0)}" y2="${y(P0)}" class="bay-base"/><text x="${Rr}" y="${y(P0) - 6}" class="bay-ax" text-anchor="end">13.33%</text>`;
+  for (let n = 1; n <= 45; n++) {
+    const p = st.post[n], c = COLORS[colorIdx(n)];
+    g += `<g><title>${n}번 · ${p.k}회 · 사후 ${(p.mean * 100).toFixed(2)}% (95%: ${(p.lo * 100).toFixed(1)}~${(p.hi * 100).toFixed(1)}%)</title>
+      <line x1="${x(n)}" x2="${x(n)}" y1="${y(p.lo)}" y2="${y(p.hi)}" stroke="${c}" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+      <circle cx="${x(n)}" cy="${y(p.mean)}" r="5" fill="${c}" stroke="#fff" stroke-width="1.5"/></g>`;
+    if (n % 5 === 0 || n === 1) g += `<text x="${x(n)}" y="${B + 18}" class="bay-ax" text-anchor="middle">${n}</text>`;
+  }
+  svg.innerHTML = g;
+}
+
+function renderBayes(kShown) {
+  const rows = bayRows;
+  if (!rows.length) return;
+  const n0 = BAY_PRIORS[+document.getElementById('bayPrior').value];
+  document.getElementById('bayPriorLabel').textContent = `가상 ${n0}회 분량`;
+  const use = kShown == null ? rows : rows.slice(0, kShown);
+  const st = bayesStats(use, n0);
+  drawBayesChart(st);
+  const ps = st.post.slice(1), means = ps.map(p => p.mean);
+  const top = ps.reduce((a, b) => b.mean > a.mean ? b : a), low = ps.reduce((a, b) => b.mean < a.mean ? b : a);
+  const pTop = 1 - betaI(P0, top.a, top.b);
+  const outside = ps.filter(p => p.lo > P0 || p.hi < P0).length;
+  document.getElementById('bayInfo').textContent = kShown == null
+    ? `${rows[0].r}~${rows[rows.length - 1].r}회 ${rows.length}회 반영`
+    : `갱신 중 · ${use.length ? `${use[0].r}~${use[use.length - 1].r}회` : '0회'} ${use.length}/${rows.length}회 반영`;
+  document.getElementById('baySummary').innerHTML = `
+    <div class="stat"><span class="muted">사후 확률 범위</span><b>${(Math.min(...means) * 100).toFixed(1)}~${(Math.max(...means) * 100).toFixed(1)}%</b><small>기준 13.33%</small></div>
+    <div class="stat"><span class="muted">가장 높은 번호</span><b>${top.n}번 ${(top.mean * 100).toFixed(1)}%</b><small>${top.k}회 출현</small></div>
+    <div class="stat"><span class="muted">가장 낮은 번호</span><b>${low.n}번 ${(low.mean * 100).toFixed(1)}%</b><small>${low.k}회 출현</small></div>
+    <div class="stat"><span class="muted">베이즈 인자 (공정 : 편향)</span><b>${st.N ? (st.log10BF < 0 ? `약 10^${Math.round(-st.log10BF)} : 1` : `1 : 약 10^${Math.round(st.log10BF)}`) : '-'}</b><small>${st.log10BF < 0 ? '공정 쪽을 지지' : '편향 쪽을 지지'}</small></div>`;
+  if (!st.N) { document.getElementById('bayVerdict').innerHTML = ''; return; }
+  const fair = st.log10BF < -2;
+  document.getElementById('bayVerdict').innerHTML =
+    (fair ? `<span class="tag same">공정한 추첨</span> 데이터는 "모든 번호가 13.33%"라는 가설을 압도적으로 지지해요.`
+          : `<span class="tag up">확인 필요</span> 데이터가 공정 가설을 충분히 지지하지 않아요.<br>회차가 적으면 이렇게 나올 수 있어요.`)
+    + `<br>가장 높은 ${top.n}번이 13.33%보다 잘 나올 사후 확률은 ${(pTop * 100).toFixed(0)}%예요.`
+    + `<br>다만 45개 중 가장 높은 번호를 골라서 본 값이라, 공정한 추첨에서도 보통 이 정도는 나와요.`
+    + `<br>95% 신뢰구간이 13.33%를 벗어난 번호는 ${outside}개예요${outside ? ' (45개 중 2개 안팎은 우연히 벗어나는 게 정상이에요)' : ''}.`
+    + `<br>다음 회차 예측에 쓸 만한 차이는 없어요.`;
+}
+function bayStop() {
+  if (bayAnim) { cancelAnimationFrame(bayAnim); bayAnim = null; }
+  document.getElementById('bayPlay').textContent = '▶ 회차별 갱신 보기';
+}
+document.getElementById('bayPrior').addEventListener('input', () => { bayStop(); renderBayes(); });
+document.getElementById('bayPlay').onclick = () => {
+  if (bayAnim) { bayStop(); renderBayes(); return; }
+  if (!bayRows.length) return;
+  const total = bayRows.length, dur = Math.min(8000, 2500 + total * 6), t0 = performance.now();
+  document.getElementById('bayPlay').textContent = '■ 멈추기';
+  const step = now => {
+    const k = Math.round(Math.min(1, (now - t0) / dur) * total);
+    renderBayes(k);
+    if (k < total) bayAnim = requestAnimationFrame(step); else { bayStop(); renderBayes(); }
+  };
+  bayAnim = requestAnimationFrame(step);
+};
 
 /* ---------- 번호 쏠림 검정 ---------- */
 function renderFairness(rows, A, src) {
