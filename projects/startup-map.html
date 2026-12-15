@@ -225,7 +225,7 @@ const LB = { s:{rate:'창업률', cnt:'신생기업 수', ind:'업종별 신생�
 const KC = {}; // 이름키 → 지역 코드
 const nz = l => { const s = l.reduce((a,b)=>a+b,0); return s ? l.map(x => x/s) : null; };
 async function loadReal() {
-  try { const r = await fetch('./data/startup-data.json', {cache:'no-store'}); if (!r.ok) return null; const j = await r.json(); return j && j.regions ? j : null; }
+  try { const r = await fetch('../data/startup-data.json', {cache:'no-store'}); if (!r.ok) return null; const j = await r.json(); return j && j.regions ? j : null; }
   catch (e) { return null; }
 }
 const hs = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h,16777619); } return ((h>>>0)%1000)/1000; };
@@ -526,6 +526,6 @@ $('#fy').addEventListener('change', e => { S.year = +e.target.value; refresh(); 
 
 init();
 </script>
-<script src="home-badge.js" defer></script>
+<script src="../home-badge.js" defer></script>
 </body>
 </html>

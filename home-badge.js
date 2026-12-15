@@ -1,5 +1,5 @@
 /* 모든 프로젝트·학습 자료 페이지 좌측 상단의 'G' 버튼 → 대표페이지(index.html)
-   각 페이지에서 <script src="home-badge.js" defer></script> 로 불러온다.
+   각 페이지에서 <script src="../home-badge.js" defer></script> 로 불러온다.
    화면 위에 띄우면 페이지 제목·버튼을 가리므로, 페이지 맨 위에 얇은 줄을 넣고 그 왼쪽에 둔다. */
 (function () {
   if (document.getElementById("g-home")) return;
@@ -19,7 +19,8 @@
   bar.id = "g-bar";
   var a = document.createElement("a");
   a.id = "g-home";
-  a.href = "index.html";
+  var me = document.currentScript || document.querySelector("script[src$=\"home-badge.js\"]");
+  a.href = me ? new URL("index.html", me.src).href : "/index.html";
   a.textContent = "G";
   a.title = "대표페이지로";
   a.setAttribute("aria-label", "대표페이지로 이동");

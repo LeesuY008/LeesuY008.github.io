@@ -119,7 +119,7 @@ const won=n=>n.toLocaleString("ko-KR")+"원";
 const fmt=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const today=()=>fmt(new Date()),nowS=()=>today()+" "+new Date().toTimeString().slice(0,5),uid=()=>Math.random().toString(36).slice(2,10);
 const n0=v=>+v||0;
-const GUIDE="https://leesuy008.github.io/hr-system-guide.pdf",GN="HR 통합 시스템 사용 설명서(사용자용).pdf";
+const GUIDE="https://leesuy008.github.io/projects/hr-system-guide.pdf",GN="HR 통합 시스템 사용 설명서(사용자용).pdf";
 const safeU=u=>/^(https:\/\/[^\s"<>]+|[\w.\-\/]+\.pdf)$/i.test(String(u||""))?u:"";
 
 /* ===== 기본(샘플) 데이터 ===== */
@@ -487,6 +487,6 @@ const h0=location.hash.slice(1);setMode();if(!ADMIN&&SUBS[h0])tab=h0;
 addEventListener("storage",e=>{if(e.key!="hr_db")return;try{DB=Object.assign(DEF(),JSON.parse(e.newValue)||{});derive();const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))bell();else render()}catch(x){}});
 render();
 </script>
-<script src="home-badge.js" defer></script>
+<script src="../home-badge.js" defer></script>
 </body>
 </html>

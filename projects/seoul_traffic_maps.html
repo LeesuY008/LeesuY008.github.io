@@ -552,7 +552,7 @@ function renderLiveStatus(){
 }
 async function loadLive(first){
   try{
-    const r=await fetch('data/traffic_live.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const r=await fetch('../data/traffic_live.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error(r.status);
     LIVE=await r.json();
     await ensureLinks();
   }catch(e){ if(first) LIVE=null; }
@@ -564,9 +564,9 @@ async function loadLive(first){
 /* ===================== 도로명·지점명 검색 ===================== */
 let NAMES=null, searchLayer=null, lastQuery='', searchInView={total:0,inView:0};
 const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
-async function ensureLinks(){ if(LINKS) return LINKS; try{ const r=await fetch('data/seoul_links.json'); if(r.ok) LINKS=await r.json(); }catch(e){} return LINKS; }
+async function ensureLinks(){ if(LINKS) return LINKS; try{ const r=await fetch('../data/seoul_links.json'); if(r.ok) LINKS=await r.json(); }catch(e){} return LINKS; }
 async function loadNames(){
-  try{ const r=await fetch('data/seoul_link_names.json',{cache:'no-store'}); if(!r.ok) throw 0; NAMES=await r.json(); }catch(e){ NAMES=null; }
+  try{ const r=await fetch('../data/seoul_link_names.json',{cache:'no-store'}); if(!r.ok) throw 0; NAMES=await r.json(); }catch(e){ NAMES=null; }
   const roads=NAMES?[...new Set(NAMES.rows.filter(Boolean).map(r=>r[0]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko')):[];
   const spots=points.map(p=>p.name);
   document.getElementById('qlist').innerHTML=[...roads,...spots].map(n=>`<option value="${esc(n)}">`).join('');
@@ -656,6 +656,6 @@ loadNames();
 setInterval(()=>loadLive(false), 2*60*1000);  // 2분마다 새 자료 확인
 })();
 </script>
-<script src="home-badge.js" defer></script>
+<script src="../home-badge.js" defer></script>
 </body>
 </html>
