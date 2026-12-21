@@ -4,68 +4,150 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Physical AI</title>
-<meta name="description" content="기록된 동작을 그대로 재생하는 로봇과 되먹임 제어 로봇의 보행을 3D로 비교하고 360도로 돌려 보기">
+<meta name="description" content="보행 로봇의 몸 각 부분이 어떤 물리 원리로 움직이는지 힘·토크·에너지 화살표와 측정값으로 보고, 공부할 내용까지 정리한 3D 분석 뷰어">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0c1a1c;--ink:#e7f1ee;--mute:#93aaa6;--panel:rgba(14,32,35,.86);--line:#24403f;--open:#ff6f59;--fb:#5fe0bd;--push:#ffd166}
+:root{--bg:#0c1a1c;--ink:#e7f1ee;--mute:#93aaa6;--panel:rgba(14,32,35,.92);--line:#24403f;--open:#ff6f59;--fb:#5fe0bd;--push:#ffd166;--pw:400px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
 #g-bar{flex:0 0 auto!important;padding-bottom:8px!important}
 #stage{position:relative;flex:1}
-#stage canvas{display:block;width:100%;height:100%;touch-action:none}
-.top{position:absolute;left:16px;top:10px;right:16px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+#stage>canvas{display:block;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:16px;top:10px;right:calc(var(--pw) + 28px);pointer-events:none}
 h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.05;font-weight:700}
-.sub{color:var(--mute);margin:4px 0 0;max-width:46ch}
-.legend{display:flex;gap:14px;margin-top:8px;font-size:14px;flex-wrap:wrap}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.hint{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}
-.bar{position:absolute;left:12px;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;backdrop-filter:blur(6px)}
+.sub{color:var(--mute);margin:4px 0 0;max-width:48ch}
+.legend{display:flex;gap:6px 14px;margin-top:8px;font-size:13px;flex-wrap:wrap;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.bar{position:absolute;left:12px;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;backdrop-filter:blur(6px);z-index:3}
 button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:#12262a;color:var(--ink);cursor:pointer}
 button:hover{border-color:var(--fb)}button.on{border-color:var(--fb);box-shadow:inset 0 0 0 1px var(--fb);color:var(--fb)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--fb);outline-offset:2px}
 #play{background:var(--fb);color:#04201a;border-color:transparent;font-weight:700;min-width:84px}
-.time{display:flex;align-items:center;gap:10px;flex:1 1 260px}
+.time{display:flex;align-items:center;gap:10px;flex:1 1 240px}
 .time input{flex:1;accent-color:var(--fb);height:30px}
 .time span{font-variant-numeric:tabular-nums;color:var(--mute);min-width:76px}
 .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .grp b{font-size:12px;color:var(--mute);font-weight:400;margin-right:2px}
+/* 3D 위 글자표 */
 .lbl{font:600 14px "IBM Plex Sans KR",sans-serif;padding:3px 10px;border-radius:99px;background:rgba(12,26,28,.75);white-space:nowrap;pointer-events:none}
 .lbl.open{color:var(--open);border:1px solid var(--open)}.lbl.fb{color:var(--fb);border:1px solid var(--fb)}
 .lbl.warn{background:var(--open);color:#2a0a05}.lbl.push{background:var(--push);color:#2a2000}
-#info{position:absolute;right:12px;top:64px;width:min(360px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 16px 10px;max-height:calc(100% - 190px);overflow:auto}
-#info summary{cursor:pointer;font-weight:600;padding:10px 0;list-style:none}
-#info summary::after{content:" ▾";color:var(--mute)}
-#info p{margin:0 0 10px;font-size:14px;color:#c9d9d5}
+.alab{font:600 12px/1.3 "IBM Plex Sans KR",sans-serif;padding:3px 8px;border-radius:7px;background:rgba(8,20,22,.82);border:1px solid currentColor;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.alab:hover{background:rgba(30,60,64,.95)}
+/* 분석 패널 */
+#panel{position:absolute;right:12px;top:10px;width:var(--pw);bottom:86px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;backdrop-filter:blur(6px);z-index:2}
+#panel[hidden]{display:none}
+.ph{display:flex;gap:6px;align-items:center;padding:10px 10px 0}
+.tabs{display:flex;gap:4px;flex:1}
+.tabs button{flex:1;min-height:38px;font-size:14px;padding:0 6px}
+#pclose{min-height:38px;width:38px;padding:0;font-size:20px}
+.lane-pick{display:flex;gap:6px;align-items:center;padding:8px 12px 0;font-size:13px;color:var(--mute)}
+.lane-pick button{min-height:34px;font-size:13px}
+.pbody{overflow:auto;padding:4px 14px 14px;flex:1}
+h3{font-size:14px;margin:14px 0 6px;color:var(--mute);font-weight:600}
+.status{font-size:13px;color:var(--mute);margin-top:8px;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.kpi{background:#102428;border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+.kpi small{display:block;font-size:12px;color:var(--mute);line-height:1.3}
+.kpi b{font-size:17px;font-variant-numeric:tabular-nums}
+.kpi i{font-style:normal;font-size:12px;color:var(--mute);margin-left:2px}
+#echart{display:block;width:100%;height:120px;background:#0e2023;border:1px solid var(--line);border-radius:9px}
+.eleg{display:flex;gap:12px;font-size:12px;color:var(--mute);margin-top:4px;flex-wrap:wrap}
+.eleg i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:3px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{font-weight:400;color:var(--mute);text-align:right;padding:3px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{text-align:right;padding:4px;border-bottom:1px solid #1a3133}
+td small{color:var(--mute)}
+.pw{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.pw span{display:inline-block;height:6px;border-radius:3px;min-width:1px}
+.note{font-size:12px;color:var(--mute);margin:10px 0 0}
+.card{border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-top:10px;background:#0f2326}
+.card.flash{animation:fl 1.2s}
+@keyframes fl{0%{box-shadow:0 0 0 3px var(--fb)}100%{box-shadow:0 0 0 0 transparent}}
+.card header{display:flex;gap:8px;align-items:center}
+.card header i{width:12px;height:12px;border-radius:50%;flex:none}
+.card h4{margin:0;font-size:15px;flex:1}
+.card header button{min-height:32px;font-size:12px;padding:0 8px}
+.card .where{font-size:12px;color:var(--mute);margin:6px 0}
+.card p{font-size:13.5px;margin:6px 0;color:#d3e2de}
+.card code{display:block;font:13px/1.45 ui-monospace,Menlo,monospace;background:#0a1a1c;border-radius:7px;padding:6px 8px;color:#f3e9c6;overflow-x:auto;white-space:pre-wrap}
+.card .live{font-size:13px;margin:6px 0;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.chips span{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:#c5d6d2}
+.road{counter-reset:s}
+.road>li{list-style:none;margin:0 0 12px;padding-left:34px;position:relative}
+.road>li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:var(--fb);color:#04201a;font-weight:700;display:grid;place-items:center;font-size:13px}
+.road b{display:block;font-size:15px}
+.road ul{margin:4px 0;padding-left:18px;font-size:13.5px;color:#d3e2de}
+.road .here{font-size:12.5px;color:var(--fb)}
+.road .bk{font-size:12px;color:var(--mute)}
+.intro{font-size:13.5px;color:#d3e2de;margin:10px 0 0}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
-@media(max-width:700px){.hint{display:none}#info{top:auto}.bar{gap:6px;padding:8px}.grp b{display:none}button{min-height:38px;padding:0 9px;font-size:13px}.sub{font-size:13px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:860px){
+  :root{--pw:100%}
+  .top{right:16px}
+  #panel{left:8px;right:8px;width:auto;top:auto;max-height:52%}
+  .bar{gap:6px;padding:8px}.grp b{display:none}
+  button{min-height:38px;padding:0 9px;font-size:13px}.sub{font-size:13px}
+  .legend{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="stage">
   <div id="load">3D 장면 불러오는 중… 0%</div>
   <div class="top">
-    <div>
-      <h1>Physical AI</h1>
-      <p class="sub">같은 몸, 같은 출발. 기록한 걸음을 그대로 재생하면 넘어지고, 매 걸음 자기 상태를 보고 발을 고치면 밀려도 버팁니다.</p>
-      <div class="legend"><span><i style="background:var(--open)"></i>기록 재생 (개루프)</span><span><i style="background:var(--fb)"></i>되먹임 제어 (폐루프)</span></div>
+    <h1>Physical AI</h1>
+    <p class="sub">걷는 몸의 각 부분이 어떤 힘과 원리로 움직이는지 화살표로 보고, 분석 패널에서 값과 공부할 내용을 확인하세요.</p>
+    <div class="legend">
+      <span><i style="background:#ffd166"></i>중력</span><span><i style="background:#b39dff"></i>지면반력</span>
+      <span><i style="background:#4cc9f0"></i>몸통 속도</span><span><i style="background:#ff5fa2"></i>관절 토크</span>
+      <span><i style="background:#9be564"></i>흔들다리·팔</span><span><i style="background:#fff"></i>포착점</span>
     </div>
-    <div class="hint">드래그: 360° 회전<br>휠·핀치: 확대 · 오른쪽 드래그: 이동</div>
   </div>
-  <details id="info">
-    <summary>무슨 장면인가요?</summary>
-    <p><b>기록 재생</b>은 사람이 잘 걸었을 때의 발 위치와 타이밍을 그대로 따라 합니다. 걷는 몸은 늘 앞으로 쓰러지는 중이라 위치 오차가 한 걸음마다 약 3.7배씩 커지고, 2.3초 만에 발이 몸을 받칠 수 없게 되어 넘어집니다.</p>
-    <p><b>되먹임 제어</b>는 걸음을 바꿀 때마다 몸통의 위치와 속도를 재서 "포착점"(지금 디디면 멈출 수 있는 지점)을 구하고 그 근처에 발을 놓습니다. 7초에 앞으로 밀어도 몇 걸음 만에 리듬을 되찾습니다.</p>
-    <p><b>무릎을 편 걸음.</b> 사람은 디딤발 무릎을 거의 펴고 뼈로 체중을 받치며, 몸이 컴퍼스처럼 오르내리면서 에너지를 주고받습니다. 예전 로봇은 계산을 단순하게 하고 무릎이 다 펴지는 특이점을 피하려고 무릎을 굽힌 채 걸었습니다. 이 장면의 인형은 사람처럼 무릎을 펴고 걷습니다.</p>
-    <p style="color:var(--mute)">몸통의 앞뒤 움직임은 선형 역진자 모형으로 계산했고(잡음 포함, 12초), 장면은 Blender에서 만들어 glTF로 내보냈습니다. 실제 휴머노이드는 이 되먹임 규칙을 강화학습으로 배웁니다.</p>
-  </details>
+
+  <aside id="panel" aria-label="분석 패널">
+    <div class="ph">
+      <div class="tabs" role="tablist">
+        <button data-tab="live" class="on">측정값</button><button data-tab="learn">움직임 해설</button><button data-tab="road">공부 로드맵</button>
+      </div>
+      <button id="pclose" aria-label="패널 닫기">×</button>
+    </div>
+    <div class="lane-pick">분석 대상 <button data-lane="fb" class="on">되먹임 제어</button><button data-lane="open">기록 재생</button></div>
+    <div class="pbody" id="pbody">
+      <section id="tab-live">
+        <div class="status" id="lstatus"></div>
+        <h3>지금 이 순간</h3>
+        <div class="kpis" id="kpis"></div>
+        <h3>에너지 주고받기 (출발 대비 변화)</h3>
+        <canvas id="echart"></canvas>
+        <div class="eleg"><span><i style="background:#4cc9f0"></i>운동에너지</span><span><i style="background:#ffd166"></i>위치에너지</span><span><i style="background:#e7f1ee"></i>합</span></div>
+        <h3>관절 (각도 · 토크 · 일률)</h3>
+        <table><thead><tr><th>관절</th><th>각도</th><th>토크 N·m</th><th>일률 W</th></tr></thead><tbody id="jt"></tbody></table>
+        <h3>출발부터 지금까지</h3>
+        <div class="kpis" id="cum"></div>
+        <p class="note">몸무게 70 kg 가정. 화면 속 관절 위치를 미분해 속도·가속도를 구하고, 질량을 곱해 힘·토크를 거꾸로 계산한 추정값입니다(역동역학). 각 조각은 점질량으로 보았고, 지면반력의 앞뒤 성분은 역진자 가정으로 잡았습니다.</p>
+      </section>
+      <section id="tab-learn" hidden>
+        <p class="intro">3D 화면의 화살표나 글자표를 누르면 해당 설명으로 이동합니다. 각 카드의 버튼으로 화살표를 켜고 끌 수 있습니다.</p>
+        <div id="cards"></div>
+      </section>
+      <section id="tab-road" hidden>
+        <p class="intro">이 장면을 처음부터 직접 만들고 이해하려면 아래 순서로 공부하면 됩니다. 각 단계 아래 초록 글씨는 이 화면에서 그 내용이 보이는 곳입니다.</p>
+        <ol class="road" id="road" style="padding:0;margin-top:14px"></ol>
+      </section>
+    </div>
+  </aside>
+
   <div class="bar">
     <button id="play">일시정지</button>
     <div class="time"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="재생 위치"><span id="tt">0.0 / 12.0초</span></div>
-    <div class="grp"><b>속도</b><button data-sp="0.25">¼×</button><button data-sp="0.5">½×</button><button data-sp="1" class="on">1×</button></div>
-    <div class="grp"><b>시점</b><button data-v="front">정면</button><button data-v="side">옆</button><button data-v="back">뒤</button><button data-v="top">위</button><button data-v="low">아래</button></div>
-    <div class="grp"><button id="follow" class="on">따라가기</button><button id="spin">자동 회전</button></div>
+    <div class="grp"><b>속도</b><button data-sp="0.1">0.1×</button><button data-sp="0.25">¼×</button><button data-sp="1" class="on">1×</button></div>
+    <div class="grp"><b>시점</b><button data-v="front">옆에서</button><button data-v="side">앞에서</button><button data-v="back">뒤에서</button><button data-v="top">위</button><button data-v="low">아래</button></div>
+    <div class="grp"><button id="follow" class="on">따라가기</button><button id="spin">자동 회전</button><button id="arrows" class="on">물리 화살표</button><button id="ptoggle" class="on">분석 패널</button></div>
   </div>
 </div>
 
@@ -80,11 +162,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { sample, analyze, MASS, G, JOINTS } from './physical-ai/biomech.js';
+import { CONCEPTS, ROADMAP } from './physical-ai/concepts.js';
 
-const FALL_T = 2.34, PUSH_T = 7.0;
+const FALL_T = 2.34, PUSH_T = 7.0, FPS = 30;
 const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const stage = $('#stage');
+const narrow = () => stage.clientWidth <= 860;
 
+/* ---------- 3D 기본 ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -93,7 +180,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.prepend(renderer.domElement);
 const labels = new CSS2DRenderer();
-labels.domElement.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+labels.domElement.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1';
 stage.append(labels.domElement);
 
 const scene = new THREE.Scene();
@@ -103,9 +190,8 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.minDistance = 1.2; controls.maxDistance = 25;
-controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI;   // 위·아래 포함 모든 방향
+controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI;
 controls.autoRotateSpeed = 1.6;
-
 scene.add(new THREE.HemisphereLight('#cfe9e2', '#1d3a3a', 1.1));
 const sun = new THREE.DirectionalLight('#ffffff', 2.4);
 sun.castShadow = true;
@@ -113,11 +199,19 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 30 });
 scene.add(sun, sun.target);
 
+// 분석 패널이 오른쪽을 가리면 화면 중심을 남은 공간 가운데로 옮긴다
+function updateOffset() {
+  const w = stage.clientWidth, h = stage.clientHeight, panel = $('#panel');
+  const pw = !panel.hidden && w > 860 ? panel.offsetWidth + 12 : 0;
+  if (pw) camera.setViewOffset(w + pw, h, pw, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h); labels.setSize(w, h);
-  if (w <= 700) $('#info').style.bottom = ($('.bar').offsetHeight + 20) + 'px';
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h;
+  updateOffset();
+  $('#panel').style.bottom = ($('.bar').offsetHeight + 22) + 'px';
 }
 new ResizeObserver(resize).observe(stage);
 
@@ -127,8 +221,85 @@ function tag(text, cls) {
   return new CSS2DObject(el);
 }
 
-let mixer, action, clipLen = 12, playing = true, speed = 1, follow = true;
-let fbPelvis, openHead, fbHead, groundMats = [];
+/* ---------- 화살표·토크 호 ---------- */
+class Arrow {
+  constructor(color, r = 0.016) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false });
+    this.g = new THREE.Group();
+    this.shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 10).translate(0, 0.5, 0), mat);
+    this.head = new THREE.Mesh(new THREE.ConeGeometry(r * 3.2, r * 8, 14).translate(0, r * 4, 0), mat);
+    this.g.add(this.shaft, this.head);
+    this.g.renderOrder = 10; this.shaft.renderOrder = 10; this.head.renderOrder = 10;
+    arrowRoot.add(this.g);
+  }
+  set(origin, dir, length) {
+    const L = Math.max(0.001, length), d = dir.clone().normalize();
+    this.g.position.copy(origin);
+    this.g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    const hl = Math.min(this.head.geometry.parameters.height, L * 0.45);
+    this.shaft.scale.set(1, Math.max(0.001, L - hl), 1);
+    this.head.position.y = L - hl;
+    this.head.scale.setScalar(hl / this.head.geometry.parameters.height);
+    this.g.visible = length > 0.02;
+  }
+}
+const ARC_N = 24, ARC_R = 0.14;
+const arcGeos = Array.from({ length: ARC_N }, (_, k) => new THREE.TorusGeometry(ARC_R, 0.018, 6, 40, ((k + 1) / ARC_N) * 1.75 * Math.PI));
+class TorqueArc {
+  constructor(color) {
+    const mat = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 });
+    this.g = new THREE.Group();
+    this.arc = new THREE.Mesh(arcGeos[0], mat);
+    this.tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.08, 12), mat);
+    this.g.add(this.arc, this.tip);
+    this.g.traverse((o) => (o.renderOrder = 10));
+    arrowRoot.add(this.g);
+  }
+  set(pos, torque) {           // 옆축(z) 둘레 토크: +는 앞에서 볼 때 반시계
+    const k = Math.min(ARC_N - 1, Math.floor(Math.min(1, Math.abs(torque) / 120) * ARC_N));
+    this.arc.geometry = arcGeos[k];
+    const a = ((k + 1) / ARC_N) * 1.75 * Math.PI;
+    this.tip.position.set(ARC_R * Math.cos(a), ARC_R * Math.sin(a), 0);
+    this.tip.rotation.z = a;
+    this.g.position.copy(pos);
+    this.g.scale.set(torque >= 0 ? 1 : -1, 1, 1);
+    this.g.visible = Math.abs(torque) > 3;
+  }
+}
+const arrowRoot = new THREE.Group();
+scene.add(arrowRoot);
+function alab(concept, color) {
+  const el = document.createElement('div');
+  el.className = 'alab'; el.style.color = color; el.dataset.c = concept;
+  el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  el.addEventListener('click', () => openConcept(concept));
+  const o = new CSS2DObject(el);
+  arrowRoot.add(o);
+  return o;
+}
+const C = Object.fromEntries(CONCEPTS.map((c) => [c.id, c.color]));
+const A = {
+  gravity: new Arrow(C.com, 0.02), grf: new Arrow(C.grf, 0.022), vel: new Arrow(C.pend, 0.02),
+  swingF: new Arrow(C.swing, 0.014), handL: new Arrow(C.swing, 0.011), handR: new Arrow(C.swing, 0.011),
+  cap: new Arrow(C.capture, 0.012), push: new Arrow('#ffd166', 0.035),
+};
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.12, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false }));
+ring.renderOrder = 10; arrowRoot.add(ring);
+const comBall = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 10), new THREE.MeshBasicMaterial({ color: C.com, depthTest: false }));
+comBall.renderOrder = 11; arrowRoot.add(comBall);
+const ARCS = Object.fromEntries(['Lhip', 'Rhip', 'Lknee', 'Rknee', 'Lankle', 'Rankle'].map((j) => [j, new TorqueArc(C.torque)]));
+const T = {
+  gravity: alab('com', C.com), grf: alab('grf', C.grf), vel: alab('pend', C.pend), swing: alab('swing', C.swing),
+  cap: alab('capture', C.capture), kneeSt: alab('torque', C.torque), hipSw: alab('torque', C.torque), push: alab('push', '#ffd166'),
+};
+
+/* ---------- 상태 ---------- */
+let mixer, action, clipLen = 12, playing = true, speed = 1, follow = true, showArrows = true;
+let fbPelvis, groundMats = [];
+let lane = 'fb';
+const DATA = {}, LANE_Z = {};
+const show = { com: true, grf: true, pend: true, torque: true, swing: true, capture: true, push: true };
 const lastPelvis = new THREE.Vector3();
 const L = {};
 
@@ -139,16 +310,15 @@ new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
     const flat = /^(ground|lane|tick|rec|m_)/.test(o.name);
     o.castShadow = !flat; o.receiveShadow = true;
     if (/^(ground|lane)/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; groundMats.push(o.material); }
+    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; }
   });
   scene.add(root);
   fbPelvis = root.getObjectByName('fb_pelvis');
-  openHead = root.getObjectByName('open_head');
-  fbHead = root.getObjectByName('fb_head');
-
+  const openHead = root.getObjectByName('open_head'), fbHead = root.getObjectByName('fb_head');
   L.open = tag('기록 재생', 'open'); L.open.position.set(0, 0.55, 0); openHead.add(L.open);
   L.fb = tag('되먹임 제어', 'fb'); L.fb.position.set(0, 0.32, 0); fbHead.add(L.fb);
   L.fall = tag('넘어짐', 'warn'); L.fall.position.set(0, 0.9, 0); openHead.add(L.fall);
-  L.push = tag('뒤에서 밀기', 'push'); L.push.position.set(-0.55, -0.35, 0); fbHead.add(L.push);
+  L.root = root;
 
   mixer = new THREE.AnimationMixer(root);
   // Blender가 물체마다 따로 내보낸 애니메이션을 하나로 합친다
@@ -156,22 +326,33 @@ new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
   clipLen = clip.duration;
   action = mixer.clipAction(clip);
   action.play();
+  // 관절 위치를 한 번 훑어 기록한 뒤 역동역학 계산
+  for (const ln of ['fb', 'open']) {
+    const frames = sample(root, mixer, ln, clipLen, FPS);
+    DATA[ln] = analyze(frames, FPS, ln === 'open' ? { validUntil: FALL_T - 0.05 } : { pushT: PUSH_T });
+    LANE_Z[ln] = frames[0].hip[2];
+    let start = 0;                                   // 디딤기 진행률
+    DATA[ln].forEach((r, i) => {
+      if (!r.valid) return;
+      if (i > 0 && DATA[ln][i - 1].valid && DATA[ln][i - 1].stance !== r.stance) start = i;
+      r.phase = Math.min(1, (i - start) / 12);
+    });
+  }
   mixer.setTime(0);
-  fbPelvis.getWorldPosition(lastPelvis);
-  setView('front', true);
+  setLane('fb');
+  setView('front');
   $('#load').remove();
 }, (e) => {
   if (e.total) $('#load').textContent = `3D 장면 불러오는 중… ${Math.round(e.loaded / e.total * 100)}%`;
 }, (err) => { $('#load').textContent = '3D 장면을 불러오지 못했습니다.'; console.error(err); });
 
 const VIEWS = {
-  front: [1.0, 2.2, 8.2], side: [6.5, 1.4, 0.01], back: [-0.6, 1.8, -6.4],
-  top: [0.01, 9, 0.01], low: [1.5, -2.2, 4.5],
+  front: [0.5, 0.7, 4.4], side: [5, 1.2, 0.6], back: [-5, 1.4, 0.6], top: [0.01, 7, 0.01], low: [1.2, -1.8, 3.6],
 };
-function setView(name, instant) {
-  const p = new THREE.Vector3(); fbPelvis.getWorldPosition(p);
+function setView(name) {
+  const p = new THREE.Vector3(); followObj().getWorldPosition(p);
   lastPelvis.copy(p);
-  const target = new THREE.Vector3(p.x + 0.3, 0.8, 0);
+  const target = new THREE.Vector3(p.x + 0.2, 0.75, p.z);
   const off = new THREE.Vector3(...VIEWS[name]).multiplyScalar(stage.clientWidth < stage.clientHeight ? 1.8 : 1);
   controls.target.copy(target);
   camera.position.copy(target).add(off);
@@ -179,6 +360,201 @@ function setView(name, instant) {
   document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === name));
 }
 
+/* ---------- 패널 ---------- */
+$('#cards').innerHTML = CONCEPTS.map((c) => `
+  <article class="card" id="card-${c.id}">
+    <header><i style="background:${c.color}"></i><h4>${esc(c.title)}</h4>
+      ${['cot'].includes(c.id) ? '' : `<button data-show="${c.id}" class="on">화살표 켜짐</button>`}</header>
+    <div class="where">어디서: ${esc(c.where)}</div>
+    <p>${esc(c.how)}</p>
+    <code>${esc(c.formula)}</code>
+    <div class="live" data-live="${c.id}" style="color:${c.color === '#ffffff' || c.color === '#e7f1ee' ? 'var(--ink)' : c.color}"></div>
+    ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}
+    <div class="chips">${c.study.map((s) => `<span>${esc(s)}</span>`).join('')}</div>
+  </article>`).join('');
+$('#road').innerHTML = ROADMAP.map((r) => `
+  <li><b>${esc(r.step)}</b><ul>${r.items.map((x) => `<li style="list-style:disc;padding:0;margin:0">${esc(x)}</li>`).join('')}</ul>
+  <div class="here">이 화면에서: ${esc(r.here)}</div>${r.books ? `<div class="bk">참고서: ${esc(r.books)}</div>` : ''}</li>`).join('');
+
+function setTab(id) {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
+  for (const t of ['live', 'learn', 'road']) $('#tab-' + t).hidden = t !== id;
+  $('.lane-pick').style.display = id === 'road' ? 'none' : '';
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
+function setPanel(open) { $('#panel').hidden = !open; $('#ptoggle').classList.toggle('on', open); updateOffset(); }
+$('#pclose').onclick = () => setPanel(false);
+$('#ptoggle').onclick = () => setPanel($('#panel').hidden);
+setPanel(!narrow());
+function openConcept(id) {
+  setPanel(true); setTab('learn');
+  const card = $('#card-' + id);
+  requestAnimationFrame(() => {
+    const box = $('#pbody');
+    box.scrollTo({ top: box.scrollTop + card.getBoundingClientRect().top - box.getBoundingClientRect().top - 8, behavior: 'smooth' });
+  });
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+}
+document.querySelectorAll('[data-show]').forEach((b) => b.onclick = () => {
+  const k = b.dataset.show; show[k] = !show[k];
+  b.classList.toggle('on', show[k]); b.textContent = show[k] ? '화살표 켜짐' : '화살표 꺼짐';
+});
+const followObj = () => L.root.getObjectByName(lane + '_pelvis');
+function setLane(ln) {
+  lane = ln;
+  followObj().getWorldPosition(lastPelvis);
+  document.querySelectorAll('[data-lane]').forEach((b) => b.classList.toggle('on', b.dataset.lane === ln));
+  // 분석하지 않는 쪽 인형은 반투명하게
+  L.root.traverse((o) => {
+    if (!o.isMesh || !/^(open|fb)_/.test(o.name)) return;
+    o.material.opacity = o.name.startsWith(ln + '_') ? 1 : 0.35;
+    o.material.depthWrite = o.name.startsWith(ln + '_');
+  });
+  drawChartBase();
+}
+document.querySelectorAll('[data-lane]').forEach((b) => b.onclick = () => mixer && setLane(b.dataset.lane));
+
+/* 에너지 그래프 */
+const ec = $('#echart');
+let chartBase = null;
+function drawChartBase() {
+  const d = DATA[lane]; if (!d) return;
+  const v = d.filter((r) => r.valid);
+  const ke0 = v[0].ke, pe0 = v[0].pe;
+  const raw = v.map((r) => ({ t: d.indexOf(r) / FPS, ke: r.ke - ke0, pe: r.pe - pe0 }));
+  const avg = (i, k) => { let s = 0, c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(raw.length - 1, i + 2); j++) { s += raw[j][k]; c++; } return s / c; };
+  chartBase = raw.map((p, i) => { const ke = avg(i, 'ke'), pe = avg(i, 'pe'); return { t: p.t, ke, pe, e: ke + pe }; });
+}
+function drawChart(t) {
+  const dpr = devicePixelRatio || 1, w = ec.clientWidth, h = ec.clientHeight;
+  if (!w) return;
+  if (ec.width !== w * dpr) { ec.width = w * dpr; ec.height = h * dpr; }
+  const g = ec.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (!chartBase) return;
+  const lo = Math.min(-40, ...chartBase.map((p) => Math.min(p.ke, p.pe, p.e))), hi = Math.max(40, ...chartBase.map((p) => Math.max(p.ke, p.pe, p.e)));
+  const X = (tt) => 30 + tt / clipLen * (w - 38), Y = (v) => h - 14 - (v - lo) / (hi - lo) * (h - 24);
+  g.font = '11px "IBM Plex Sans KR",sans-serif'; g.fillStyle = '#93aaa6'; g.strokeStyle = '#24403f';
+  g.beginPath(); g.moveTo(30, Y(0)); g.lineTo(w - 8, Y(0)); g.stroke();
+  g.fillText('0 J', 4, Y(0) + 4); g.fillText(Math.round(hi) + '', 4, Y(hi) + 8); g.fillText(Math.round(lo) + '', 4, Y(lo));
+  for (const [k, col, lw] of [['pe', '#ffd166', 1.5], ['ke', '#4cc9f0', 1.5], ['e', '#e7f1ee', 2]]) {
+    g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
+    chartBase.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p[k])) : g.moveTo(X(p.t), Y(p[k]))); g.stroke();
+  }
+  g.strokeStyle = '#5fe0bd'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(t), 4); g.lineTo(X(t), h - 12); g.stroke();
+  g.fillStyle = '#93aaa6'; g.fillText('시간 →', w - 46, h - 2);
+}
+
+/* ---------- 매 프레임 갱신 ---------- */
+const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const f0 = (x) => Math.round(x).toLocaleString('ko-KR'), f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
+const side = (s) => (s === 'L' ? '왼' : '오른');
+
+function updateArrows(r, t) {
+  const on = showArrows && r && r.valid;
+  arrowRoot.visible = !!on;
+  if (!on) return;
+  const com = V(r.com), z = LANE_Z[lane];
+  comBall.position.copy(com); comBall.visible = show.com;
+  // 중력
+  A.gravity.set(com, new THREE.Vector3(0, -1, 0), MASS * G / 1000); A.gravity.g.visible = show.com;
+  T.gravity.position.copy(com).add(new THREE.Vector3(-0.45, -0.45, 0)); T.gravity.visible = show.com;
+  T.gravity.element.textContent = `중력 ${f0(MASS * G)} N`;
+  // 지면반력
+  const F = V(r.grf), cop = V(r.cop).setY(0.01), Fm = F.length();
+  A.grf.set(cop, F, Fm / 1000); A.grf.g.visible = show.grf;
+  T.grf.position.copy(cop).add(new THREE.Vector3(0.05, -0.12, 0.2)); T.grf.visible = show.grf;
+  T.grf.element.textContent = `지면반력 ${f0(Fm)} N · 체중 ${f2(Fm / (MASS * G))}배`;
+  // 몸통 속도
+  const v = V(r.vcom).setZ(0);
+  A.vel.set(com.clone().add(new THREE.Vector3(0, 0.08, 0)), v, v.length() * 0.6); A.vel.g.visible = show.pend;
+  T.vel.position.copy(com).add(new THREE.Vector3(v.length() * 0.6 + 0.35, 0.12, 0)); T.vel.visible = show.pend;
+  T.vel.element.textContent = `속도 ${f2(r.vcom[0])} m/s · 운동E ${f0(r.ke)} J`;
+  // 흔들다리·팔
+  const sf = V(r.J[r.swing + 'F']), sv = V(r.swingFootV).setZ(0);
+  A.swingF.set(sf, sv, sv.length() * 0.22); A.swingF.g.visible = show.swing && sv.length() > 0.3;
+  for (const s of 'LR') {
+    const hv = V(r.handV[s]).setZ(0);
+    A['hand' + s].set(V(r.J[s + 'W']), hv, hv.length() * 0.3); A['hand' + s].g.visible = show.swing && hv.length() > 0.15;
+  }
+  T.swing.position.copy(sf).add(new THREE.Vector3(0.25, 0.22, 0)); T.swing.visible = show.swing;
+  T.swing.element.textContent = `흔들다리 진자 · 발 ${f1(sv.length())} m/s`;
+  // 포착점
+  ring.position.set(r.xi, 0.02, z); ring.visible = show.capture;
+  const from = new THREE.Vector3(r.com[0], 0.03, z);
+  A.cap.set(from, new THREE.Vector3(Math.sign(r.xi - r.com[0]) || 1, 0, 0), Math.abs(r.xi - r.com[0]));
+  A.cap.g.visible = show.capture;
+  T.cap.position.set(r.xi + 0.35, -0.05, z + 0.3); T.cap.visible = show.capture;
+  T.cap.element.textContent = `포착점 ξ · 디딤발보다 ${f2(r.xi - r.cop[0])} m 앞`;
+  // 관절 토크 호
+  for (const [id, arc] of Object.entries(ARCS)) {
+    const j = JOINTS.find((q) => q.id === id);
+    const isAnkleSwing = id.endsWith('ankle') && j.side !== r.stance;
+    arc.set(V(r.J[j.p]), r.joints[id].torque);
+    if (!show.torque || isAnkleSwing) arc.g.visible = false;
+  }
+  const ks = r.joints[r.stance + 'knee'], hs = r.joints[r.swing + 'hip'];
+  T.kneeSt.position.copy(V(r.J[r.stance + 'K'])).add(new THREE.Vector3(0.5, 0.05, 0)); T.kneeSt.visible = show.torque;
+  T.kneeSt.element.textContent = `디딤 무릎 ${f0(ks.torque)} N·m · ${f0(ks.power)} W`;
+  T.hipSw.position.copy(V(r.J[r.swing + 'H'])).add(new THREE.Vector3(-0.55, 0.12, 0)); T.hipSw.visible = show.torque;
+  T.hipSw.element.textContent = `흔들 엉덩이 ${f0(hs.torque)} N·m · ${f0(hs.power)} W`;
+  // 밀기
+  const pushOn = lane === 'fb' && show.push && t >= PUSH_T - 0.05 && t <= PUSH_T + 0.8;
+  A.push.set(com.clone().add(new THREE.Vector3(-0.75, 0.05, 0)), new THREE.Vector3(1, 0, 0), 0.55); A.push.g.visible = pushOn;
+  T.push.position.copy(com).add(new THREE.Vector3(-0.6, 0.3, 0)); T.push.visible = pushOn;
+  T.push.element.textContent = '밀기 충격량 42 N·s → +0.6 m/s';
+}
+
+let lastPanel = 0;
+function updatePanel(r, t) {
+  const d = DATA[lane];
+  const vr = r && r.valid ? r : null;
+  const lastValid = d.filter((x) => x.valid).at(-1);
+  $('#lstatus').textContent = vr
+    ? `${f1(t)}초 · 디딤발 ${side(vr.stance)}쪽 · 디딤기 ${Math.round(vr.phase * 100)}% 진행`
+    : `${f1(t)}초 · 넘어진 뒤에는 계산하지 않습니다 (${f1(FALL_T)}초에 넘어짐)`;
+  const x = vr || lastValid;
+  const pe0 = d[0].pe, ke0 = d[0].ke;
+  const kpi = (label, val, unit) => `<div class="kpi"><small>${label}</small><b>${val}</b><i>${unit}</i></div>`;
+  $('#kpis').innerHTML = vr ? [
+    kpi('몸통 속도', f2(x.vcom[0]), 'm/s'), kpi('무게중심 높이', f2(x.com[1]), 'm'),
+    kpi('지면반력', f2(Math.hypot(...x.grf) / (MASS * G)), '×체중'),
+    kpi('운동에너지', f0(x.ke), 'J'), kpi('위치에너지 변화', f0(x.pe - pe0), 'J'), kpi('에너지 합 변화', f0(x.ke + x.pe - ke0 - pe0), 'J'),
+  ].join('') : '<p class="note">넘어짐 이후 값 없음</p>';
+  const ang = (id) => {
+    if (!vr) return '—';
+    if (id.endsWith('knee')) return f0(vr.kneeFlex[id[0]] * 57.2958) + '°';
+    if (id.endsWith('hip')) return f0(vr.hipFlex[id[0]] * 57.2958) + '°';
+    return '—';
+  };
+  $('#jt').innerHTML = JOINTS.map((j) => {
+    if (!vr) return `<tr><td>${j.name}</td><td>—</td><td>—</td><td>—</td></tr>`;
+    const q = vr.joints[j.id], role = j.leg ? (j.side === vr.stance ? '디딤' : '흔들') : '팔';
+    const w = Math.min(60, Math.abs(q.power) / 4);
+    return `<tr><td>${j.name} <small>${role}</small></td><td>${ang(j.id)}</td><td>${f0(q.torque)}</td>
+      <td><span class="pw">${f0(q.power)}<span style="width:${w}px;background:${q.power >= 0 ? '#9be564' : '#ff5fa2'}"></span></span></td></tr>`;
+  }).join('');
+  const a = x.acc;
+  $('#cum').innerHTML = [
+    kpi('이동 거리', f1(x.dist), 'm'), kpi('근육이 한 일 W⁺', f0(a.wPos), 'J'), kpi('흡수한 일 W⁻', f0(a.wNeg), 'J'),
+    kpi('이동 비용', x.cot != null ? f2(x.cot) : '—', 'J/(kg·m)'), kpi('에너지 회수율', f0(x.recovery * 100), '%'),
+    kpi('가장 일한 관절', (() => { const b = Object.entries(a.joint).sort((p, q) => q[1] - p[1])[0]; return JOINTS.find((j) => j.id === b[0]).name; })(), ''),
+  ].join('');
+  // 카드 속 실시간 값
+  const live = {
+    com: vr && `지금: 높이 ${f2(vr.com[1])} m · 중력 ${f0(MASS * G)} N`,
+    grf: vr && `지금: ${f0(Math.hypot(...vr.grf))} N (체중의 ${f2(Math.hypot(...vr.grf) / (MASS * G))}배) · 앞뒤 ${f0(vr.grf[0])} N ${vr.grf[0] < 0 ? '(브레이크)' : '(추진)'}`,
+    pend: vr && `지금: 속도 ${f2(vr.vcom[0])} m/s · 운동E ${f0(vr.ke)} J · 위치E 변화 ${f0(vr.pe - pe0)} J · 회수율 ${f0(vr.recovery * 100)}%`,
+    torque: vr && `지금: 디딤 무릎 ${f0(vr.joints[vr.stance + 'knee'].torque)} N·m · 흔들 엉덩이 ${f0(vr.joints[vr.swing + 'hip'].torque)} N·m (${f0(vr.joints[vr.swing + 'hip'].power)} W)`,
+    swing: vr && `지금: 흔들발 ${f1(Math.hypot(...vr.swingFootV))} m/s · 왼손 ${f1(Math.hypot(...vr.handV.L))} m/s · 오른손 ${f1(Math.hypot(...vr.handV.R))} m/s`,
+    capture: vr && `지금: 포착점이 디딤발보다 ${f2(vr.xi - vr.cop[0])} m 앞 (ω = ${f2(vr.omega0)} /s)`,
+    push: lane === 'open' ? '기록 재생 인형은 밀기 전에 넘어집니다' : t < PUSH_T ? `${f1(PUSH_T)}초에 밀림 (지금 ${f1(t)}초)` : '밀림: 속도 +0.6 m/s, 이후 몇 걸음 안에 원래 속도로 돌아옴',
+    cot: `지금까지: ${x.cot != null ? f2(x.cot) : '—'} J/(kg·m) = 근육 일 ${f0(a.wPos)} J ÷ (70 kg × ${f1(x.dist)} m)`,
+  };
+  document.querySelectorAll('[data-live]').forEach((el) => { el.textContent = live[el.dataset.live] || '넘어진 뒤에는 계산하지 않습니다'; });
+  drawChart(t);
+}
+
+/* ---------- 조작 ---------- */
 $('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '일시정지' : '재생'; };
 $('#scrub').oninput = (e) => { if (!mixer) return; mixer.setTime(e.target.value / 1000 * clipLen); };
 document.querySelectorAll('[data-sp]').forEach((b) => b.onclick = () => {
@@ -187,28 +563,30 @@ document.querySelectorAll('[data-sp]').forEach((b) => b.onclick = () => {
 document.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => mixer && setView(b.dataset.v));
 $('#follow').onclick = () => { follow = !follow; $('#follow').classList.toggle('on', follow); };
 $('#spin').onclick = () => { controls.autoRotate = !controls.autoRotate; $('#spin').classList.toggle('on', controls.autoRotate); };
+$('#arrows').onclick = () => { showArrows = !showArrows; $('#arrows').classList.toggle('on', showArrows); };
 addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#play').click(); } });
 
 const clock = new THREE.Clock();
 const cur = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (mixer) {
+  if (mixer && DATA.fb) {
     if (playing) {
       let t = action.time + dt * speed;
-      if (t >= clipLen) t = 0;           // 끝나면 처음부터 반복
+      if (t >= clipLen) t = 0;
       mixer.setTime(t);
     }
     const t = action.time;
     $('#scrub').value = Math.round(t / clipLen * 1000);
     $('#tt').textContent = `${t.toFixed(1)} / ${clipLen.toFixed(1)}초`;
     L.fall.visible = t >= FALL_T;
-    L.push.visible = t >= PUSH_T - 0.1 && t <= PUSH_T + 1;
-    fbPelvis.getWorldPosition(cur);
-    if (follow) {
-      const dx = cur.x - lastPelvis.x;
-      controls.target.x += dx; camera.position.x += dx;
-    }
+    const idx = Math.min(DATA[lane].length - 1, Math.round(t * FPS));
+    const r = DATA[lane][idx];
+    updateArrows(r, t);
+    const now = performance.now();
+    if (!$('#panel').hidden && now - lastPanel > 100) { lastPanel = now; updatePanel(r, t); }
+    followObj().getWorldPosition(cur);
+    if (follow) { const dx = cur.x - lastPelvis.x; controls.target.x += dx; camera.position.x += dx; }
     lastPelvis.copy(cur);
     sun.position.set(cur.x - 3, 8, 5); sun.target.position.set(cur.x, 0, 0);
     const below = camera.position.y < 0.05;
