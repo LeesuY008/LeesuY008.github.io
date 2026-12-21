@@ -157,10 +157,18 @@
   .zbar div.up { bottom: 50%; } .zbar div.down { top: 50%; }
   .zbar div.hi { background: #e03131; opacity: 1; } .zbar div.lo { background: #1971c2; opacity: 1; }
   b.z.hi { color: #e03131; } b.z.lo { color: #1971c2; }
+  .bs-picker { display: grid; grid-template-columns: repeat(15, 1fr); gap: 5px; max-width: 620px; }
+  @media (max-width: 560px) { .bs-picker { grid-template-columns: repeat(9, 1fr); } }
+  .bsn { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600; padding: 0; }
+  .bsn.on { background: #e03131; color: #fff; border-color: transparent; }
+  .bs-bar { fill: var(--muted); opacity: .45; }
+  .bs-bar.on { fill: #e03131; opacity: 1; }
+  .bs-bar.alarm { fill: #f08c00; opacity: 1; }
+  .bay-ax.bs-on { fill: #e03131; font-weight: 700; }
   .bay-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   .bay-controls input[type=range] { width: 180px; accent-color: var(--accent); }
   .bay-chart-wrap { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 2px; overflow-x: auto; }
-  #bayChart { width: 100%; min-width: 560px; height: auto; display: block; }
+  #bayChart, #bsChart { width: 100%; min-width: 560px; height: auto; display: block; }
   .bay-grid { stroke: var(--line); stroke-width: 1; }
   .bay-base { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
   .bay-ax { fill: var(--muted); font-size: 12px; }
@@ -447,6 +455,38 @@
         회차가 쌓일 때마다 번호별 출현 기록으로 확률을 고쳐 나가요(베타-이항 모델).<br>
         점은 사후 평균, 세로 막대는 95% 신뢰구간, 점선은 13.33%예요.<br>
         베이즈 인자는 "번호마다 확률이 다르다(편향)"와 "모두 13.33%다(공정)" 중 데이터가 어느 쪽을 더 지지하는지 비교한 값이에요.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>편향 시뮬레이터 <span class="muted">(기계가 공정하지 않다면?)</span></h2>
+      <p class="muted" style="margin:-6px 0 12px">일부 공이 더 잘 뽑히는 가상의 추첨기를 만들어 돌려 봐요.<br>몇 회(몇 년)가 지나야 분석이 그 편향을 찾아내는지 확인할 수 있어요.</p>
+      <h3 style="margin-top:0">잘 뽑히게 할 번호 <span class="muted" id="bsSelInfo"></span></h3>
+      <div class="bs-picker" id="bsPicker"></div>
+      <div class="bay-controls" style="margin-top:14px">
+        <label for="bsWeight">편향 세기 <b id="bsWeightLabel"></b></label>
+        <input type="range" id="bsWeight" min="100" max="300" step="5" value="160">
+        <span class="muted" id="bsProb"></span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" id="bsRun">▶ 가상 추첨 시작</button>
+        <button class="btn ghost" id="bsReset">초기화</button>
+        <select id="bsSpeed" aria-label="진행 속도">
+          <option value="1">천천히 (1초에 약 1년)</option>
+          <option value="10" selected>보통 (1초에 약 10년)</option>
+          <option value="100">빠르게 (1초에 약 100년)</option>
+        </select>
+      </div>
+      <div class="stats-grid" id="bsSummary" style="margin-top:12px"></div>
+      <div class="bay-chart-wrap"><svg id="bsChart" viewBox="0 0 900 280" role="img" aria-label="가상 추첨의 번호별 출현 비율"></svg></div>
+      <div class="fair-verdict" id="bsVerdict"></div>
+      <p class="note">
+        편향 세기는 고른 공이 다른 공보다 몇 배 잘 뽑히는지를 뜻해요(1.0배면 공정한 기계).<br>
+        막대는 번호별 출현 비율이고, 빨간 막대가 편향을 준 번호, 점선은 공정한 값 13.33%예요.<br>
+        '감지'는 편향 번호의 편차 z가 3.3을 넘는 때로 정했어요(45개 번호를 한꺼번에 보는 점을 반영한 기준).<br>
+        공정한 번호가 이 기준을 넘으면 '거짓 경보'로 표시해요.<br>
+        회차가 너무 적으면 우연히 기준을 넘기 쉬워서, 100회 이후부터 판정해요.<br>
+        매주 1회 추첨으로 계산해 52회를 1년으로 환산했고, 최대 2만 회(약 385년)까지 돌려요.
       </p>
     </div>
   </section>
@@ -1663,6 +1703,137 @@ document.getElementById('bayPlay').onclick = () => {
   };
   bayAnim = requestAnimationFrame(step);
 };
+
+/* ---------- 편향 시뮬레이터 ---------- */
+const BS_MAX = 20000, BS_Z = 3.3, BS_TOTAL = 8145060;   // 전체 조합 수 C(45,6)
+const bs = { sel: new Set([7]), cnt: Array(46).fill(0), N: 0, raf: null, detectAt: null, detectNum: null, falseAt: null, falseNum: null, incl: P0, jack: 1 / BS_TOTAL };
+const bsWeight = () => +document.getElementById('bsWeight').value / 100;
+function bsWeights() { const w = Array(46).fill(1); w[0] = 0; const k = bsWeight(); bs.sel.forEach(n => w[n] = k); return w; }
+// 가중치에 비례해 중복 없이 6개 뽑기
+function bsDraw(w, total) {
+  const out = []; let W = total;
+  const used = new Uint8Array(46);
+  for (let i = 0; i < 6; i++) {
+    let r = Math.random() * W, n = 1;
+    for (; n < 45; n++) { if (used[n]) continue; r -= w[n]; if (r <= 0) break; }
+    while (used[n]) n--;                       // 부동소수 오차로 끝을 넘은 경우
+    used[n] = 1; out.push(n); W -= w[n];
+  }
+  return out;
+}
+// 특정 6개 조합이 (순서 무관) 뽑힐 정확한 확률: 6! 가지 순서를 모두 더함
+function bsSetProb(ws, W) {
+  let total = 0; const used = Array(6).fill(false);
+  (function rec(depth, remain, prob) {
+    if (depth === 6) { total += prob; return; }
+    for (let i = 0; i < 6; i++) if (!used[i]) { used[i] = true; rec(depth + 1, remain - ws[i], prob * ws[i] / remain); used[i] = false; }
+  })(0, W, 1);
+  return total;
+}
+function bsPrepare() {
+  const w = bsWeights(), W = w.reduce((a, b) => a + b, 0), k = bsWeight();
+  // 편향 번호의 실제 출현 확률은 가상 추첨 4만 회로 추정
+  if (bs.sel.size && k > 1) {
+    let hit = 0; const M = 40000, first = [...bs.sel][0];
+    for (let i = 0; i < M; i++) if (bsDraw(w, W).includes(first)) hit++;
+    bs.incl = hit / M;
+  } else bs.incl = P0;
+  // 편향을 정확히 알고 산 최적 조합 = 편향 번호 전부 + 나머지는 아무 번호
+  const ws = [...bs.sel].map(() => k); while (ws.length < 6) ws.push(1);
+  bs.jack = bsSetProb(ws, W);
+  document.getElementById('bsWeightLabel').textContent = `${k.toFixed(2)}배`;
+  document.getElementById('bsProb').textContent = bs.sel.size && k > 1
+    ? `→ 고른 번호의 출현 확률 약 ${(bs.incl * 100).toFixed(1)}% (공정 13.33%)` : '→ 공정한 기계 (모든 번호 13.33%)';
+  document.getElementById('bsSelInfo').textContent = `(${bs.sel.size}/6개 선택)`;
+}
+function bsResetSim() {
+  if (bs.raf) { cancelAnimationFrame(bs.raf); bs.raf = null; }
+  bs.cnt.fill(0); bs.N = 0; bs.detectAt = bs.detectNum = bs.falseAt = bs.falseNum = null;
+  document.getElementById('bsRun').textContent = '▶ 가상 추첨 시작';
+  bsPrepare(); bsRender();
+}
+function bsRender() {
+  const N = bs.N, E = N * P0, sd = Math.sqrt(N * P0 * (1 - P0)) || 1;
+  const nums = Array.from({ length: 45 }, (_, i) => i + 1);
+  const z = n => N ? (bs.cnt[n] - E) / sd : 0;
+  const stat = N ? nums.reduce((t, n) => t + (bs.cnt[n] - E) ** 2 / E, 0) * 44 / 39 : 0, pv = N ? chi2P(stat, 44) : 1;
+  const selArr = [...bs.sel].sort((a, b) => a - b);
+  const bestSel = selArr.length ? selArr.reduce((a, b) => z(b) > z(a) ? b : a) : null;
+  const years = N / 52;
+  // 요약
+  document.getElementById('bsSummary').innerHTML = `
+    <div class="stat"><span class="muted">진행</span><b>${N.toLocaleString()}회</b><small>약 ${years < 1 ? (years * 12).toFixed(0) + '개월' : years.toFixed(1) + '년'}</small></div>
+    <div class="stat"><span class="muted">카이제곱 p값</span><b>${!N ? '-' : pv < 0.001 ? '< 0.001' : pv.toFixed(3)}</b><small>${!N ? '' : pv < 0.05 ? '쏠림 의심' : '고르게 보임'}</small></div>
+    <div class="stat"><span class="muted">편향 번호의 편차</span><b>${bestSel && N ? `${bestSel}번 z ${z(bestSel) >= 0 ? '+' : ''}${z(bestSel).toFixed(1)}` : '-'}</b><small>감지 기준 +${BS_Z}</small></div>
+    <div class="stat"><span class="muted">감지</span><b>${bs.detectAt ? `${bs.detectAt.toLocaleString()}회째` : '아직'}</b><small>${bs.detectAt ? `약 ${(bs.detectAt / 52).toFixed(1)}년 · ${bs.detectNum}번` : ''}</small></div>`;
+  // 그래프
+  const L = 46, Rr = 890, T = 12, B = 250, ymax = 0.32;
+  const y = v => B - Math.min(ymax, Math.max(0, v)) / ymax * (B - T), x = n => L + (n - 0.5) / 45 * (Rr - L), bw = (Rr - L) / 45 * 0.62;
+  let g = '';
+  for (const t of [0, 0.1, 0.2, 0.3]) g += `<line x1="${L}" x2="${Rr}" y1="${y(t)}" y2="${y(t)}" class="bay-grid"/><text x="${L - 8}" y="${y(t) + 4}" class="bay-ax" text-anchor="end">${Math.round(t * 100)}%</text>`;
+  for (const n of nums) {
+    const rate = N ? bs.cnt[n] / N : 0, on = bs.sel.has(n), alarm = !on && Math.abs(z(n)) > BS_Z;
+    g += `<rect x="${x(n) - bw / 2}" y="${y(rate)}" width="${bw}" height="${Math.max(0, B - y(rate))}" rx="2" class="bs-bar ${on ? 'on' : ''} ${alarm ? 'alarm' : ''}"><title>${n}번 · ${bs.cnt[n]}회 · ${(rate * 100).toFixed(1)}% · z ${z(n).toFixed(1)}</title></rect>`;
+    if (on || n % 5 === 0 || n === 1) g += `<text x="${x(n)}" y="${B + 18}" class="bay-ax ${on ? 'bs-on' : ''}" text-anchor="middle">${n}</text>`;
+  }
+  g += `<line x1="${L}" x2="${Rr}" y1="${y(P0)}" y2="${y(P0)}" class="bay-base"/>`;
+  document.getElementById('bsChart').innerHTML = g;
+  // 결론
+  const k = bsWeight(), fairMachine = !bs.sel.size || k <= 1;
+  const top = [...nums].sort((a, b) => bs.cnt[b] - bs.cnt[a]).slice(0, Math.max(1, selArr.length));
+  const inTop = top.filter(n => bs.sel.has(n)).length;
+  const lines = [];
+  if (!N) lines.push('<span class="tag same">준비</span> 번호와 편향 세기를 고르고 ▶ 가상 추첨 시작을 눌러 보세요.');
+  else if (fairMachine) lines.push(`<span class="tag same">공정한 기계</span> 편향이 없는 기계예요.`,
+    bs.falseAt ? `${bs.falseAt.toLocaleString()}회째에 ${bs.falseNum}번이 우연히 감지 기준을 넘었어요(거짓 경보).` : '지금까지 감지 기준을 넘은 번호가 없어요.',
+    '공정한 기계에서도 많이 나온 번호와 적게 나온 번호는 항상 생겨요.');
+  else {
+    if (bs.detectAt) lines.push(`<span class="tag up">편향 감지</span> ${bs.detectAt.toLocaleString()}회째(약 ${(bs.detectAt / 52).toFixed(1)}년)에 ${bs.detectNum}번의 편향을 잡아냈어요.`);
+    else lines.push(`<span class="tag down">아직 구분 안 됨</span> ${N.toLocaleString()}회(약 ${years.toFixed(1)}년)를 봤지만 우연과 구분되지 않아요.`);
+    if (N >= BS_MAX && !bs.detectAt) lines.push('약 385년치를 봐도 찾지 못했어요. 이 정도 편향은 사실상 찾아낼 수 없어요.');
+    lines.push(`많이 나온 순 상위 ${top.length}개 번호 중 실제 편향 번호는 ${inTop}개예요.`);
+    if (bs.falseAt) lines.push(`${bs.falseAt.toLocaleString()}회째에 공정한 ${bs.falseNum}번이 기준을 넘는 거짓 경보도 있었어요.`);
+  }
+  if (!fairMachine) lines.push(`이 편향을 정확히 알고 산 최적 조합의 1등 확률은 약 1/${Math.round(1 / bs.jack).toLocaleString()}이에요 (공정한 기계의 ${(bs.jack * BS_TOTAL).toFixed(1)}배).`);
+  document.getElementById('bsVerdict').innerHTML = lines.join('<br>');
+}
+function bsStep() {
+  const w = bsWeights(), W = w.reduce((a, b) => a + b, 0), per = +document.getElementById('bsSpeed').value;
+  for (let i = 0; i < per && bs.N < BS_MAX; i++) {
+    for (const n of bsDraw(w, W)) bs.cnt[n]++;
+    bs.N++;
+    if (bs.N >= 100 && (!bs.detectAt || !bs.falseAt)) {
+      const E = bs.N * P0, sd = Math.sqrt(bs.N * P0 * (1 - P0));
+      for (let n = 1; n <= 45; n++) {
+        const zz = (bs.cnt[n] - E) / sd;
+        if (bs.sel.has(n) && w[n] > 1) { if (!bs.detectAt && zz > BS_Z) { bs.detectAt = bs.N; bs.detectNum = n; } }
+        else if (!bs.falseAt && Math.abs(zz) > BS_Z) { bs.falseAt = bs.N; bs.falseNum = n; }
+      }
+    }
+  }
+  bsRender();
+  if (bs.N >= BS_MAX) { bs.raf = null; document.getElementById('bsRun').textContent = '▶ 가상 추첨 시작'; return; }
+  bs.raf = requestAnimationFrame(bsStep);
+}
+document.getElementById('bsPicker').innerHTML = Array.from({ length: 45 }, (_, i) => `<button class="bsn" data-n="${i + 1}">${i + 1}</button>`).join('');
+function bsPaintPicker() { document.querySelectorAll('#bsPicker .bsn').forEach(b => b.classList.toggle('on', bs.sel.has(+b.dataset.n))); }
+document.getElementById('bsPicker').onclick = e => {
+  const n = +e.target.dataset.n; if (!n) return;
+  if (bs.sel.has(n)) bs.sel.delete(n);
+  else if (bs.sel.size < 6) bs.sel.add(n);
+  else return toast('최대 6개까지 고를 수 있어요.');
+  bsPaintPicker(); bsResetSim();
+};
+document.getElementById('bsWeight').addEventListener('input', () => { document.getElementById('bsWeightLabel').textContent = `${bsWeight().toFixed(2)}배`; });
+document.getElementById('bsWeight').addEventListener('change', bsResetSim);
+document.getElementById('bsReset').onclick = bsResetSim;
+document.getElementById('bsRun').onclick = e => {
+  if (bs.raf) { cancelAnimationFrame(bs.raf); bs.raf = null; e.currentTarget.textContent = '▶ 이어서 추첨'; return; }
+  if (bs.N >= BS_MAX) bsResetSim();
+  e.currentTarget.textContent = '■ 멈추기';
+  bs.raf = requestAnimationFrame(bsStep);
+};
+bsPaintPicker(); bsPrepare(); bsRender();
 
 /* ---------- 번호 쏠림 검정 ---------- */
 function renderFairness(rows, A, src) {
