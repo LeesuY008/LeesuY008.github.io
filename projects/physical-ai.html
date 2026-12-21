@@ -17,7 +17,8 @@ body{display:flex;flex-direction:column;height:100dvh;background:var(--bg);color
 .top{position:absolute;left:16px;top:10px;right:calc(var(--pw) + 28px);pointer-events:none}
 h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.05;font-weight:700}
 .sub{color:var(--mute);margin:4px 0 0;max-width:48ch}
-.legend{display:flex;gap:6px 14px;margin-top:8px;font-size:13px;flex-wrap:wrap;color:var(--mute)}
+.legend{display:none;gap:6px 14px;margin-top:8px;font-size:13px;flex-wrap:wrap;color:var(--mute)}
+body.arrows .legend{display:flex}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .bar{position:absolute;left:12px;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;backdrop-filter:blur(6px);z-index:3}
 button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:#12262a;color:var(--ink);cursor:pointer}
@@ -90,6 +91,35 @@ td small{color:var(--mute)}
 .road .here{font-size:12.5px;color:var(--fb)}
 .road .bk{font-size:12px;color:var(--mute)}
 .intro{font-size:13.5px;color:#d3e2de;margin:10px 0 0}
+/* 부위별 몸 지도 */
+#bmap{position:absolute;left:12px;width:348px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 12px;backdrop-filter:blur(6px);z-index:2;overflow:auto}
+#bmap[hidden]{display:none}
+.bh{display:flex;align-items:center;gap:6px}
+.bh h2{font-size:15px;margin:0;flex:1}
+.bh button{min-height:30px;font-size:12px;padding:0 8px}
+.bst{font-size:12.5px;color:var(--mute);margin:2px 0 8px;font-variant-numeric:tabular-nums}
+.whole{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.whole div{background:#102428;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.whole small{display:block;font-size:11px;color:var(--mute);line-height:1.25;white-space:nowrap}
+.whole b{font-size:15px;font-variant-numeric:tabular-nums}
+.whole i{font-style:normal;font-size:11px;color:var(--mute);margin-left:1px}
+.bgrid{display:grid;grid-template-columns:1fr 62px 1fr;grid-template-rows:repeat(4,74px);gap:0 6px}
+.bgrid svg{grid-column:2;grid-row:1/5;width:62px;height:296px}
+.jc{border-radius:9px;padding:5px 8px;background:#0f2326;border:1px solid var(--line);margin:2px 0;cursor:pointer;display:flex;flex-direction:column;justify-content:center;font-variant-numeric:tabular-nums;transition:border-color .15s}
+.jc:hover,.jc.hl{border-color:#e7f1ee}
+.jc.r{text-align:right}
+.jn{font-size:12px;color:var(--mute);line-height:1.2}
+.jn em{font-style:normal;font-size:10.5px;border:1px solid var(--line);border-radius:99px;padding:0 5px;margin-left:3px;color:#c5d6d2}
+.jp{font-size:17px;line-height:1.25}
+.jp small{font-size:11px;font-weight:400;margin-left:3px}
+.js{font-size:11.5px;color:var(--mute);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jb{position:relative;height:4px;background:#1b3336;border-radius:2px;margin-top:3px}
+.jb i{position:absolute;top:0;bottom:0;border-radius:2px}
+.jb::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#5c7672}
+.ramp{margin-top:10px;font-size:11.5px;color:var(--mute)}
+.ramp .rb{height:8px;border-radius:4px;background:linear-gradient(90deg,#4cc9f0,#9fb5b0 50%,#ff9f43);margin:3px 0}
+.ramp .rl{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.ramp p{margin:6px 0 0;line-height:1.45}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
 @media(max-width:860px){
   :root{--pw:100%}
@@ -97,7 +127,17 @@ td small{color:var(--mute)}
   #panel{left:8px;right:8px;width:auto;top:auto;max-height:52%}
   .bar{gap:6px;padding:8px}.grp b{display:none}
   button{min-height:38px;padding:0 9px;font-size:13px}.sub{font-size:13px}
-  .legend{display:none}
+  .legend{display:none}.sub{display:none}
+  #bmap{left:8px;right:8px;width:auto;padding:8px 10px}
+  .bh h2{font-size:14px}
+  .bgrid{grid-template-columns:1fr 1fr;grid-template-rows:none;gap:4px}
+  .bgrid svg,.js,.ramp p,.bst,.whole,.jp small,.jb{display:none}
+  .jc{grid-column:auto!important;grid-row:auto!important;margin:0;padding:4px 8px;flex-direction:row;justify-content:space-between;align-items:center;gap:6px}
+  .jc.r{text-align:left}
+  .jn{font-size:12px;white-space:nowrap}
+  .jp{font-size:14px;white-space:nowrap}
+  .bgrid{margin-top:6px}
+  .ramp{margin-top:6px}.ramp .rb{height:5px}.ramp .rl{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -107,13 +147,45 @@ td small{color:var(--mute)}
   <div id="load">3D 장면 불러오는 중… 0%</div>
   <div class="top">
     <h1>Physical AI</h1>
-    <p class="sub">걷는 몸의 각 부분이 어떤 힘과 원리로 움직이는지 화살표로 보고, 분석 패널에서 값과 공부할 내용을 확인하세요.</p>
+    <p class="sub">더미의 몸 색이 그 부위 관절이 지금 하는 일입니다. 주황은 근육이 힘을 내는 중, 파랑은 브레이크를 거는 중이고, 진할수록 일이 큽니다.</p>
     <div class="legend">
       <span><i style="background:#ffd166"></i>중력</span><span><i style="background:#b39dff"></i>지면반력</span>
       <span><i style="background:#4cc9f0"></i>몸통 속도</span><span><i style="background:#ff5fa2"></i>관절 토크</span>
       <span><i style="background:#9be564"></i>흔들다리·팔</span><span><i style="background:#fff"></i>포착점</span>
     </div>
   </div>
+
+  <section id="bmap" aria-label="부위별 측정값">
+    <div class="bh"><h2>부위별 측정값</h2><button data-lane="fb" class="on">되먹임 제어</button><button data-lane="open">기록 재생</button></div>
+    <div class="bst" id="bst"></div>
+    <div class="whole" id="whole"></div>
+    <div class="bgrid" id="bgrid">
+      <svg viewBox="0 0 62 296" aria-hidden="true">
+        <circle cx="31" cy="12" r="9" fill="#9fb5b0"/>
+        <line x1="31" y1="24" x2="31" y2="111" stroke="#9fb5b0" stroke-width="7" stroke-linecap="round"/>
+        <line x1="12" y1="37" x2="50" y2="37" stroke="#9fb5b0" stroke-width="4" stroke-linecap="round"/>
+        <line x1="20" y1="111" x2="42" y2="111" stroke="#9fb5b0" stroke-width="5" stroke-linecap="round"/>
+        <line data-seg="Luarm" x1="12" y1="37" x2="6" y2="86" stroke-width="5" stroke-linecap="round"/>
+        <line data-seg="Ruarm" x1="50" y1="37" x2="56" y2="86" stroke-width="5" stroke-linecap="round"/>
+        <line data-seg="Lthigh" x1="20" y1="111" x2="19" y2="185" stroke-width="7" stroke-linecap="round"/>
+        <line data-seg="Rthigh" x1="42" y1="111" x2="43" y2="185" stroke-width="7" stroke-linecap="round"/>
+        <line data-seg="Lshin" x1="19" y1="185" x2="19" y2="257" stroke-width="6" stroke-linecap="round"/>
+        <line data-seg="Rshin" x1="43" y1="185" x2="43" y2="257" stroke-width="6" stroke-linecap="round"/>
+        <line data-seg="Lfoot" x1="19" y1="261" x2="11" y2="266" stroke-width="6" stroke-linecap="round"/>
+        <line data-seg="Rfoot" x1="43" y1="261" x2="51" y2="266" stroke-width="6" stroke-linecap="round"/>
+        <g fill="#e7f1ee"><circle data-dot="Lsho" cx="12" cy="37" r="4"/><circle data-dot="Rsho" cx="50" cy="37" r="4"/>
+        <circle data-dot="Lhip" cx="20" cy="111" r="4"/><circle data-dot="Rhip" cx="42" cy="111" r="4"/>
+        <circle data-dot="Lknee" cx="19" cy="185" r="4"/><circle data-dot="Rknee" cx="43" cy="185" r="4"/>
+        <circle data-dot="Lankle" cx="19" cy="259" r="4"/><circle data-dot="Rankle" cx="43" cy="259" r="4"/></g>
+        <text x="2" y="292" font-size="9" fill="#93aaa6">왼</text><text x="47" y="292" font-size="9" fill="#93aaa6">오른</text>
+      </svg>
+    </div>
+    <div class="ramp">
+      <div class="rb"></div>
+      <div class="rl"><span>−120 W 브레이크</span><span>0</span><span>힘냄 +120 W</span></div>
+      <p>뒤에서 본 몸입니다. 칸을 누르면 그 부위가 3D에서 밝아지고 원리 설명이 열립니다. 숫자가 빨리 바뀌면 아래 속도를 ¼×로 낮춰 보세요.</p>
+    </div>
+  </section>
 
   <aside id="panel" aria-label="분석 패널">
     <div class="ph">
@@ -153,7 +225,7 @@ td small{color:var(--mute)}
     <div class="time"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="재생 위치"><span id="tt">0.0 / 12.0초</span></div>
     <div class="grp"><b>속도</b><button data-sp="0.1">0.1×</button><button data-sp="0.25">¼×</button><button data-sp="1" class="on">1×</button></div>
     <div class="grp"><b>시점</b><button data-v="front">옆에서</button><button data-v="side">앞에서</button><button data-v="back">뒤에서</button><button data-v="top">위</button><button data-v="low">아래</button></div>
-    <div class="grp"><button id="follow" class="on">따라가기</button><button id="spin">자동 회전</button><button id="arrows" class="on">물리 화살표</button><button id="ptoggle" class="on">분석 패널</button></div>
+    <div class="grp"><button id="follow" class="on">따라가기</button><button id="spin">자동 회전</button><button id="bmtoggle" class="on">부위별 값</button><button id="arrows">힘 화살표</button><button id="ptoggle">분석 패널</button></div>
   </div>
 </div>
 
@@ -207,10 +279,26 @@ scene.add(sun, sun.target);
 
 // 분석 패널이 오른쪽을 가리면 화면 중심을 남은 공간 가운데로 옮긴다
 function updateOffset() {
-  const w = stage.clientWidth, h = stage.clientHeight, panel = $('#panel');
+  const w = stage.clientWidth, h = stage.clientHeight, panel = $('#panel'), bm = $('#bmap');
   const pw = !panel.hidden && w > 860 ? panel.offsetWidth + 12 : 0;
-  if (pw) camera.setViewOffset(w + pw, h, pw, 0, w, h); else camera.clearViewOffset();
+  const lw = !bm.hidden && w > 860 ? bm.offsetWidth + 12 : 0;
+  const d = lw - pw;                     // 왼쪽 카드와 오른쪽 패널을 뺀 공간 가운데에 인형을 둔다
+  if (w <= 860) {                        // 휴대폰: 아래 카드·패널 위쪽 공간 가운데에 인형을 둔다
+    const ov = [bm, panel].filter((e) => !e.hidden).map((e) => e.offsetHeight)[0] || 0;
+    const bh = ov ? ov + $('.bar').offsetHeight * 0.6 : 0;
+    if (bh) camera.setViewOffset(w, h + bh, 0, bh, w, h); else camera.clearViewOffset();
+  } else if (d > 0) camera.setViewOffset(w + d, h, 0, 0, w, h);
+  else if (d < 0) camera.setViewOffset(w - d, h, -d, 0, w, h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+}
+function placeBodyMap() {
+  const bm = $('#bmap'), barH = $('.bar').offsetHeight + 22;
+  if (narrow()) { bm.style.top = 'auto'; bm.style.bottom = barH + 'px'; bm.style.maxHeight = ''; }
+  else {
+    const top = $('.top').offsetTop + $('.top').offsetHeight + 10;
+    bm.style.top = top + 'px'; bm.style.bottom = 'auto'; bm.style.maxHeight = (stage.clientHeight - top - barH) + 'px';
+  }
 }
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
@@ -218,6 +306,8 @@ function resize() {
   camera.aspect = w / h;
   updateOffset();
   $('#panel').style.bottom = ($('.bar').offsetHeight + 22) + 'px';
+  placeBodyMap();
+  updateOffset();
 }
 new ResizeObserver(resize).observe(stage);
 
@@ -317,7 +407,7 @@ function drawCallouts() {
     c.path.style.display = c.dot.style.display = 'none';
     if (!on) continue;
     if (c.pending !== c.shown && (now - c.last > 300 || c.shown == null)) { c.val.textContent = c.pending; c.shown = c.pending; c.last = now; }
-    const col = (!narrowNow && w - pw < 1000) ? 'L' : c.col;   // 남은 폭이 좁으면 한쪽에 모아 인형을 가리지 않게
+    const col = 'R';   // 왼쪽은 부위별 측정값 카드 자리
     const x = col === 'L' ? 12 : w - pw - 12 - bw;
     const y = ys[col];
     c.el.style.left = x + 'px'; c.el.style.top = y + 'px'; c.el.style.width = bw + 'px';
@@ -357,12 +447,46 @@ const T = {
 };
 
 /* ---------- 상태 ---------- */
-let mixer, action, clipLen = 12, playing = true, speed = 1, follow = true, showArrows = true;
+let mixer, action, clipLen = 12, playing = true, speed = 1, follow = true, showArrows = false;
 let fbPelvis, groundMats = [];
 let lane = 'fb';
 const DATA = {}, LANE_Z = {};
 const show = { com: true, grf: true, pend: true, torque: true, swing: true, capture: true, push: true };
 const lastPelvis = new THREE.Vector3();
+/* 몸 색칠: 각 조각을 움직이는 관절의 일률(W)로 칠한다 */
+const TINT = [];
+const PART_JOINT = { thigh: 'hip', shin: 'knee', foot: 'ankle', knee_j: 'knee', uarm: 'sho', farm: 'sho', hand: 'sho', sho: 'sho' };
+const C_POS = new THREE.Color('#ff9f43'), C_NEG = new THREE.Color('#4cc9f0'), C_MID = new THREE.Color('#9fb5b0');
+const P_MAX = 120;
+let hlJoint = null;
+function jointOf(name) {
+  const m = name.match(/^(open|fb)_([LR])(thigh|shin|foot|knee_j|uarm|farm|hand|sho)$/);
+  return m ? { lane: m[1], id: m[2] + PART_JOINT[m[3]] } : null;
+}
+function powerColor(p, out) {
+  const k = Math.min(1, Math.abs(p) / P_MAX);
+  return out.copy(C_MID).lerp(p >= 0 ? C_POS : C_NEG, Math.pow(k, 0.7));
+}
+const tmpC = new THREE.Color();
+function tintBody(r) {
+  for (const o of TINT) {
+    const j = o.userData.j ?? (o.userData.j = jointOf(o.name) || false);
+    const mine = o.name.startsWith(lane + '_');
+    if (!mine || !r || !r.valid) {
+      o.material.color.copy(mine && !j ? C_MID : o.userData.base);
+      if (mine && j && r && !r.valid) o.material.color.copy(o.userData.base);
+      o.material.emissive?.setRGB(0, 0, 0);
+      continue;
+    }
+    if (!j) { o.material.color.copy(C_MID).multiplyScalar(0.85); o.material.emissive?.setRGB(0, 0, 0); continue; }
+    const p = r.joints[j.id].power;
+    powerColor(p, o.material.color);
+    if (o.material.emissive) {
+      const glow = Math.min(1, Math.abs(p) / P_MAX) * 0.35 + (hlJoint === j.id ? 0.45 : 0);
+      o.material.emissive.copy(hlJoint === j.id ? tmpC.set('#ffffff') : o.material.color).multiplyScalar(glow);
+    }
+  }
+}
 const L = {};
 
 new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
@@ -372,7 +496,7 @@ new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
     const flat = /^(ground|lane|tick|rec|m_)/.test(o.name);
     o.castShadow = !flat; o.receiveShadow = true;
     if (/^(ground|lane)/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; groundMats.push(o.material); }
-    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; }
+    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; o.userData.base = o.material.color.clone(); TINT.push(o); }
   });
   scene.add(root);
   fbPelvis = root.getObjectByName('fb_pelvis');
@@ -415,7 +539,7 @@ function setView(name) {
   const p = new THREE.Vector3(); followObj().getWorldPosition(p);
   lastPelvis.copy(p);
   const target = new THREE.Vector3(p.x + 0.2, 0.75, p.z);
-  const off = new THREE.Vector3(...VIEWS[name]).multiplyScalar(stage.clientWidth < stage.clientHeight ? 1.8 : 1);
+  const off = new THREE.Vector3(...VIEWS[name]).multiplyScalar(stage.clientWidth < stage.clientHeight ? 2.7 : 1);
   controls.target.copy(target);
   camera.position.copy(target).add(off);
   controls.update();
@@ -444,10 +568,14 @@ function setTab(id) {
   $('.lane-pick').style.display = id === 'road' ? 'none' : '';
 }
 document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
-function setPanel(open) { $('#panel').hidden = !open; $('#ptoggle').classList.toggle('on', open); updateOffset(); }
+function setPanel(open) {
+  $('#panel').hidden = !open; $('#ptoggle').classList.toggle('on', open);
+  if (narrow() && open) { $('#bmap').hidden = true; $('#bmtoggle').classList.remove('on'); }
+  updateOffset();
+}
 $('#pclose').onclick = () => setPanel(false);
 $('#ptoggle').onclick = () => setPanel($('#panel').hidden);
-setPanel(!narrow());
+setPanel(false);
 function openConcept(id) {
   setPanel(true); setTab('learn');
   const card = $('#card-' + id);
@@ -473,6 +601,7 @@ function setLane(ln) {
     o.material.depthWrite = o.name.startsWith(ln + '_');
   });
   drawChartBase();
+  lastBmap = 0;
 }
 document.querySelectorAll('[data-lane]').forEach((b) => b.onclick = () => mixer && setLane(b.dataset.lane));
 
@@ -568,6 +697,60 @@ function updateArrows(r, t) {
   T.push.element.textContent = '42 N·s → 속도 +0.6 m/s';
 }
 
+/* 부위별 측정값 카드 */
+const BROWS = [['sho', '어깨'], ['hip', '엉덩이'], ['knee', '무릎'], ['ankle', '발목']];
+{
+  const grid = $('#bgrid'), svg = grid.querySelector('svg');
+  BROWS.forEach(([k, nm], i) => {
+    for (const s of 'LR') {
+      const el = document.createElement('div');
+      el.className = 'jc' + (s === 'R' ? ' r' : ''); el.dataset.j = s + k; el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.style.gridRow = i + 1; el.style.gridColumn = s === 'L' ? 1 : 3;
+      el.innerHTML = `<div class="jn">${side(s)} ${nm}<em></em></div><b class="jp"></b><div class="js"></div><span class="jb"><i></i></span>`;
+      el.onmouseenter = el.onfocus = () => { hlJoint = el.dataset.j; };
+      el.onmouseleave = el.onblur = () => { if (hlJoint === el.dataset.j) hlJoint = null; };
+      el.onclick = () => { hlJoint = el.dataset.j; openConcept(k === 'sho' ? 'swing' : 'torque'); };
+      el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
+      grid.insertBefore(el, svg);
+    }
+  });
+}
+const hex = (c) => '#' + c.getHexString();
+let lastBmap = 0;
+function updateBodyMap(r, t) {
+  const d = DATA[lane], vr = r && r.valid ? r : null;
+  $('#bst').textContent = vr
+    ? `${f1(t)}초 · 디딤발 ${side(vr.stance)}쪽 · 디딤기 ${Math.round(vr.phase * 100)}%`
+    : `${f1(t)}초 · ${f1(FALL_T)}초에 넘어져 이후는 계산하지 않습니다`;
+  const pe0 = d[0].pe;
+  const W = (lab, v, u) => `<div><small>${lab}</small><b>${v}</b><i>${u}</i></div>`;
+  $('#whole').innerHTML = vr ? [
+    W('몸통 속도', f2(vr.vcom[0]), 'm/s'), W('지면반력', f2(Math.hypot(...vr.grf) / (MASS * G)), '×체중'),
+    W('운동E', f0(vr.ke), 'J'), W('위치E 변화', f0(vr.pe - pe0), 'J'), W('회수율', f0(vr.recovery * 100), '%'),
+  ].join('') : W('상태', '넘어짐', '');
+  document.querySelectorAll('.jc').forEach((el) => {
+    const id = el.dataset.j, q = vr && vr.joints[id], j = JOINTS.find((x) => x.id === id);
+    el.classList.toggle('hl', hlJoint === id);
+    if (!q) { el.querySelector('.jp').textContent = '—'; el.querySelector('.js').textContent = ''; el.querySelector('em').textContent = ''; return; }
+    const role = j.leg ? (j.side === vr.stance ? '디딤' : '흔들') : '팔';
+    const col = hex(powerColor(q.power, tmpC));
+    el.querySelector('em').textContent = role;
+    const pb = el.querySelector('.jp');
+    pb.style.color = col;
+    pb.innerHTML = `${q.power > 0 ? '+' : ''}${f0(q.power)} W<small>${Math.abs(q.power) < 3 ? '쉼' : q.power > 0 ? '힘냄' : '브레이크'}</small>`;
+    const ang = id.endsWith('knee') ? ` · ${f0(vr.kneeFlex[id[0]] * 57.3)}°` : id.endsWith('hip') ? ` · ${f0(vr.hipFlex[id[0]] * 57.3)}°` : '';
+    el.querySelector('.js').textContent = `토크 ${f0(q.torque)} N·m${ang}`;
+    const k = Math.min(1, Math.abs(q.power) / P_MAX) * 50, bar = el.querySelector('.jb i');
+    bar.style.background = col; bar.style.width = k + '%'; bar.style.left = q.power >= 0 ? '50%' : (50 - k) + '%';
+  });
+  // 작은 몸 그림도 같은 색으로
+  document.querySelectorAll('#bgrid [data-seg]').forEach((ln) => {
+    const id = ln.dataset.seg[0] + PART_JOINT[ln.dataset.seg.slice(1)];
+    ln.setAttribute('stroke', vr ? hex(powerColor(vr.joints[id].power, tmpC)) : '#5c7672');
+  });
+  document.querySelectorAll('#bgrid [data-dot]').forEach((c) => c.setAttribute('r', hlJoint === c.dataset.dot ? 6 : 4));
+}
+
 let lastPanel = 0;
 function updatePanel(r, t) {
   const d = DATA[lane];
@@ -627,7 +810,9 @@ document.querySelectorAll('[data-sp]').forEach((b) => b.onclick = () => {
 document.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => mixer && setView(b.dataset.v));
 $('#follow').onclick = () => { follow = !follow; $('#follow').classList.toggle('on', follow); };
 $('#spin').onclick = () => { controls.autoRotate = !controls.autoRotate; $('#spin').classList.toggle('on', controls.autoRotate); };
-$('#arrows').onclick = () => { showArrows = !showArrows; $('#arrows').classList.toggle('on', showArrows); };
+$('#arrows').onclick = () => { showArrows = !showArrows; $('#arrows').classList.toggle('on', showArrows); document.body.classList.toggle('arrows', showArrows); };
+function setBmap(open) { $('#bmap').hidden = !open; $('#bmtoggle').classList.toggle('on', open); updateOffset(); }
+$('#bmtoggle').onclick = () => setBmap($('#bmap').hidden);
 addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#play').click(); } });
 
 const clock = new THREE.Clock();
@@ -647,7 +832,9 @@ renderer.setAnimationLoop(() => {
     const idx = Math.max(2, Math.min(DATA[lane].length - 3, Math.round(t * FPS)));   // 양 끝 프레임은 미분이 한쪽으로만 되어 제외
     const r = DATA[lane][idx];
     updateArrows(r, t);
+    tintBody(r);
     const now = performance.now();
+    if (!$('#bmap').hidden && now - lastBmap > 250) { lastBmap = now; updateBodyMap(r, t); }
     if (!$('#panel').hidden && now - lastPanel > 100) { lastPanel = now; updatePanel(r, t); }
     followObj().getWorldPosition(cur);
     if (follow) { const dx = cur.x - lastPelvis.x; controls.target.x += dx; camera.position.x += dx; }
