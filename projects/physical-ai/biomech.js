@@ -213,8 +213,8 @@ const LEG_JOINTS = ['Lhip', 'Rhip', 'Lknee', 'Rknee', 'Lankle', 'Rankle'];
  */
 export function mergePhysics(res, ph, fps, validUntil = Infinity) {
   const dt = 1 / fps;
-  const acc = { wPos: 0, wNeg: 0, joint: Object.fromEntries(JOINTS.map((j) => [j.id, 0])) };
-  let x0 = null;
+  const acc = { wPos: 0, wNeg: 0, wKin: 0, wPot: 0, wExt: 0, joint: Object.fromEntries(JOINTS.map((j) => [j.id, 0])) };
+  let x0 = null, last = null;
   res.forEach((r, i) => {
     const p = ph[i];
     if (!p) return;
@@ -237,6 +237,17 @@ export function mergePhysics(res, ph, fps, validUntil = Infinity) {
     r.kneeFlex = { L: -p.j.Lknee[0], R: -p.j.Rknee[0] };
     r.hipFlex = { L: p.j.Lhip[0], R: p.j.Rhip[0] };
     r.pitch = p.p;
+    // 무게중심 에너지도 물리 시뮬레이션의 실제 무게중심 위치·속도로 계산한다
+    r.keCom = 0.5 * MASS * (p.v[0] ** 2 + p.v[1] ** 2);
+    r.pe = MASS * G * p.c[1];
+    r.ke = r.keCom;                                   // 그래프·숫자도 무게중심 운동에너지로 (진자 주고받기 비교용)
+    if (last) {
+      acc.wKin += Math.max(0, r.keCom - last.keCom);
+      acc.wPot += Math.max(0, r.pe - last.pe);
+      acc.wExt += Math.max(0, r.keCom + r.pe - last.keCom - last.pe);
+    }
+    last = { keCom: r.keCom, pe: r.pe };
+    r.recovery = acc.wKin + acc.wPot > 0 ? (acc.wKin + acc.wPot - acc.wExt) / (acc.wKin + acc.wPot) : 0;
     for (const j of JOINTS) {
       const P = r.joints[j.id].power;
       acc.joint[j.id] += Math.max(0, P) * dt;

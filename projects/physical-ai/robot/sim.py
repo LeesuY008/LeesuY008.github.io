@@ -14,7 +14,7 @@ import numpy as np
 from biped import mjcf, JOINT, MASS
 
 DT_CTRL = 0.001
-LATENCY = 0.001          # 센서→명령 지연 1 ms (12 ms까지 버티고 15 ms에서 넘어짐: robot_spec.json)
+LATENCY = 0.001          # 센서→명령 지연 1 ms (10 ms까지 늘 버티고 20 ms에서 넘어짐: robot_spec.json)
 MOTOR_TAU = 0.001        # 모터 전류 루프 1차 지연 1 ms
 NOISE = dict(q=0.0005, dq=0.01, pitch=0.003, gyro=0.01, vcom=0.02)
 PUSH_T, PUSH_F, PUSH_DT = 7.0, 420.0, 0.1   # 42 N·s
@@ -22,14 +22,18 @@ T_END, FPS = 12.0, 30
 
 # 걸음 상태 기계: 0 = 흔들다리 들기(시간), 1 = 흔들다리 내리기(발이 닿을 때까지)
 P = dict(
-    dt0=0.25,
-    swh=(0.50, -0.10), swk=(-1.10, -0.05), swa=(0.25, 0.10),
-    stk=(-0.05, -0.05), sta=(0.00, 0.00),
-    cd=(0.0, 0.5), cv=(0.10, 0.0),
-    torso=-0.12,
+    # 에너지 회수율을 올리도록 opt.py(진화 전략)로 찾은 값. 회수율 5% → 약 50%.
+    # 바뀐 점: 걸음 주기가 길어지고(dt0 0.25 → 0.37 s), 흔들다리를 더 접어 올리고, 디딤 무릎을 약 10° 굽히고,
+    # 디딤 후반에 발목을 발바닥 쪽으로 약 16° 굽혀(sta[1]) 땅을 차고, 발 놓는 위치 되먹임(cd·cv)을 키웠다.
+    dt0=0.37,
+    swh=(0.487, -0.127), swk=(-1.507, -0.073), swa=(0.40, 0.262),
+    stk=(-0.163, -0.18), sta=(0.023, -0.278),
+    cd=(0.363, 0.862), cv=(0.148, 0.256),
+    torso=-0.169,
     smooth=0.06,
     kp=dict(hip=360, knee=300, ankle=250, torso=1400),
     kd=dict(hip=36, knee=24, ankle=20, torso=140),
+    kst=(250, 237), po=20.0,     # 디딤 발목 이득(디딤 초반, 후반), 디딤 후반 발목 토크 더하기(N·m)
 )
 
 
@@ -143,8 +147,13 @@ class Controller:
         # 무릎·발목: 관절 기준
         for j in (sw + "knee", st + "knee"):
             tau[j] = kp["knee"] * (self.tgt[j] - s[j]) - kd["knee"] * s["d" + j]
-        for j in (sw + "ankle", st + "ankle"):
-            tau[j] = kp["ankle"] * (self.tgt[j] - s[j]) - kd["ankle"] * s["d" + j]
+        j = sw + "ankle"
+        tau[j] = kp["ankle"] * (self.tgt[j] - s[j]) - kd["ankle"] * s["d" + j]
+        # 디딤 발목: 디딤 초반에는 느슨하게 풀어 몸이 진자처럼 발 위를 넘어가게 하고(kst[0]),
+        # 흔들다리를 내리는 동안(디딤 후반) 발끝으로 땅을 차서(po, 발바닥 굽힘 토크) 다음 걸음 에너지를 넣는다
+        j = st + "ankle"
+        kst = p.get("kst", (kp["ankle"], kp["ankle"]))[k]
+        tau[j] = kst * (self.tgt[j] - s[j]) - kd["ankle"] * (kst / kp["ankle"]) ** 0.5 * s["d" + j] + (p.get("po", 0.0) if k == 1 else 0.0)
         # 몸통: 원하는 숙임을 만드는 토크를 디딤 엉덩이가 낸다 (τ_디딤 = −τ_몸통 − τ_흔들)
         t_torso = kp["torso"] * (p["torso"] - s["rooty"]) - kd["torso"] * s["drooty"]
         tau[st + "hip"] = -t_torso - tau[sw + "hip"]
