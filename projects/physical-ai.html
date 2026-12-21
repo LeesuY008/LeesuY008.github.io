@@ -317,16 +317,17 @@ function drawCallouts() {
     c.path.style.display = c.dot.style.display = 'none';
     if (!on) continue;
     if (c.pending !== c.shown && (now - c.last > 300 || c.shown == null)) { c.val.textContent = c.pending; c.shown = c.pending; c.last = now; }
-    const x = c.col === 'L' ? 12 : w - pw - 12 - bw;
-    const y = ys[c.col];
+    const col = (!narrowNow && w - pw < 1000) ? 'L' : c.col;   // 남은 폭이 좁으면 한쪽에 모아 인형을 가리지 않게
+    const x = col === 'L' ? 12 : w - pw - 12 - bw;
+    const y = ys[col];
     c.el.style.left = x + 'px'; c.el.style.top = y + 'px'; c.el.style.width = bw + 'px';
     const bh = c.el.offsetHeight;
-    ys[c.col] += bh + gap;
+    ys[col] += bh + gap;
     pv.copy(c.position).project(camera);
     if (pv.z > 1 || Math.abs(pv.x) > 1.2 || Math.abs(pv.y) > 1.2) continue;
     const ax = (pv.x + 1) / 2 * w, ay = (1 - pv.y) / 2 * h;
-    const sx = c.col === 'L' ? x + bw : x, sy = y + bh / 2;
-    const elbow = c.col === 'L' ? sx + 26 : sx - 26;
+    const sx = col === 'L' ? x + bw : x, sy = y + bh / 2;
+    const elbow = col === 'L' ? sx + 26 : sx - 26;
     c.path.setAttribute('d', `M${sx},${sy} L${elbow},${sy} L${ax},${ay}`);
     c.dot.setAttribute('cx', ax); c.dot.setAttribute('cy', ay);
     c.path.style.display = c.dot.style.display = '';
