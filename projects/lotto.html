@@ -73,6 +73,8 @@
   .fbar { height: 50px; display: flex; align-items: flex-end; justify-content: center; margin: 4px 0; }
   .fbar div { width: 18px; border-radius: 4px 4px 0 0; background: var(--accent); min-height: 2px; }
   .fcell.top { border-color: var(--accent); }
+  .rank-no { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .fcell.top .rank-no { color: var(--accent); font-weight: 700; }
   .picker { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; max-width: 460px; }
   .pk { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); cursor: pointer; font-weight: 700; font-size: 14px; }
   .pk.on { color: #fff; border-color: transparent; text-shadow: 0 1px 2px rgba(0,0,0,.4);
@@ -381,7 +383,7 @@
 
     <div class="card">
       <h2>번호별 다음 회차 추정 출현 확률</h2>
-      <p class="muted" style="margin-top:-6px">전체 출현 빈도 · 최근 20회 흐름 · 미출현 기간 · 이월(연속 회차 출현) 비율을 합쳐 계산한 값입니다.<br>파란 테두리는 상위 10개입니다.</p>
+      <p class="muted" style="margin-top:-6px">전체 출현 빈도 · 최근 20회 흐름 · 미출현 기간 · 이월(연속 회차 출현) 비율을 합쳐 계산한 값입니다.<br>확률이 높은 번호부터 순서대로 보여줘요.<br>파란 테두리는 상위 10개입니다.</p>
       <div class="freq" id="probGrid"></div>
     </div>
 
@@ -1542,10 +1544,12 @@ function renderAnalysis() {
     .map(([k, c]) => `<div class="mini"><span style="display:inline-flex;gap:2px">${ballHTML(+k, true)}${ballHTML(+k + 1, true)}</span><div class="muted">${c}회</div></div>`).join('') || '<span class="muted">없음</span>';
 
   const P = numberProbs(A, 'all');
-  const top10 = new Set([...nums].sort((a, b) => P[b] - P[a]).slice(0, 10));
+  const byProb = [...nums].sort((a, b) => P[b] - P[a] || a - b);   // 확률 높은 순 (같으면 번호 순)
+  const top10 = new Set(byProb.slice(0, 10));
   const max = Math.max(...P.slice(1));
-  document.getElementById('probGrid').innerHTML = nums.map(n => `
-    <div class="fcell ${top10.has(n) ? 'top' : ''}" title="출현 ${A.cnt[n]}회 · 최근20회 ${A.rec20[n]}회 · ${A.gap[n]}회째 미출현">
+  document.getElementById('probGrid').innerHTML = byProb.map((n, i) => `
+    <div class="fcell ${top10.has(n) ? 'top' : ''}" title="${i + 1}위 · 출현 ${A.cnt[n]}회 · 최근20회 ${A.rec20[n]}회 · ${A.gap[n]}회째 미출현">
+      <div class="rank-no">${i + 1}위</div>
       ${ballHTML(n, true)}
       <div class="fbar"><div style="height:${P[n] / max * 100}%"></div></div>
       <b>${pct(P[n])}</b><div class="muted">${A.cnt[n]}회 · ${A.gap[n] === 0 ? '직전' : A.gap[n] + '회째'}</div>
