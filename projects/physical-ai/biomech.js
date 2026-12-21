@@ -1,4 +1,5 @@
 // 화면 속 인형의 관절 위치만으로 힘·토크·에너지를 거꾸로 계산하는 역동역학 모듈.
+// (다리 관절·지면반력은 아래 mergePhysics 가 MuJoCo 물리 시뮬레이션의 실제 값으로 덮어쓴다)
 // 영상에서 사람 동작을 뽑아 분석할 때와 같은 순서다:
 //   위치 → (미분) 속도 → (미분) 가속도 → 질량을 곱해 힘 → 팔 길이를 곱해 토크 → 각속도를 곱해 일률
 // 좌표: x 앞, y 위, z 옆(three.js). 각 분절은 질량중심에 몰린 점질량으로 본다(회전 관성 무시).
@@ -194,11 +195,56 @@ export function analyze(frames, fps, opts = {}) {
     res.push({
       valid: true, J, com, vcom, acom, ke, pe, keCom, grf, grfNewtonX, cop, stance, swing, joints, kneeFlex, hipFlex, isPush,
       xi, omega0, dist,
-      swingFootV: segVel[swing + 'foot'][i], handV: { L: segVel.Lfarm[i], R: segVel.Rfarm[i] },
+      swingFootV: segVel[swing + 'foot'][i], footV: { L: segVel.Lfoot[i], R: segVel.Rfoot[i] }, handV: { L: segVel.Lfarm[i], R: segVel.Rfarm[i] },
       acc: { ...acc, joint: { ...acc.joint } },
       recovery: acc.wKin + acc.wPot > 0 ? (acc.wKin + acc.wPot - acc.wExt) / (acc.wKin + acc.wPot) : 0,
       cot: dist > 0.5 ? acc.wPos / (MASS * dist) : null,
     });
   }
+  return res;
+}
+
+const LEG_JOINTS = ['Lhip', 'Rhip', 'Lknee', 'Rknee', 'Lankle', 'Rankle'];
+/**
+ * MuJoCo 물리 시뮬레이션 값으로 덮어쓰기.
+ * 다리 관절의 토크·각속도·일률, 지면반력, 디딤발은 시뮬레이션에서 모터와 접촉이 실제로 낸 값이다.
+ * 팔(어깨)은 시뮬레이션에서 몸통 질량에 포함돼 모터가 없으므로 위 역동역학 추정값(표시용)을 그대로 둔다.
+ * ph: physics.json 의 한 레인 배열 [{j:{Lhip:[q,dq,tau,P],…}, g:{L:[Fx,Fz],R:[…]}, s:'L'|'R'|null}]
+ */
+export function mergePhysics(res, ph, fps, validUntil = Infinity) {
+  const dt = 1 / fps;
+  const acc = { wPos: 0, wNeg: 0, joint: Object.fromEntries(JOINTS.map((j) => [j.id, 0])) };
+  let x0 = null;
+  res.forEach((r, i) => {
+    const p = ph[i];
+    if (!p) return;
+    if (i * dt > validUntil) { r.valid = false; }
+    if (!r.valid) { r.acc = { ...r.acc, ...acc, joint: { ...acc.joint } }; return; }
+    r.estimated = {};
+    for (const id of LEG_JOINTS) {
+      const [q, dq, tau] = p.j[id];
+      r.joints[id] = { torque: tau, omega: dq, power: tau * dq, q };
+    }
+    for (const id of ['Lsho', 'Rsho']) r.estimated[id] = true;
+    const gL = p.g.L, gR = p.g.R, fz = gL[1] + gR[1];
+    r.grf = [gL[0] + gR[0], fz, 0];
+    r.grfFeet = { L: gL, R: gR };
+    const w = fz > 1 ? gL[1] / fz : (r.J.LA[1] <= r.J.RA[1] ? 1 : 0);
+    r.cop = [r.J.LA[0] * w + r.J.RA[0] * (1 - w), 0, r.J.LA[2] * w + r.J.RA[2] * (1 - w)];
+    r.stance = p.s || (gL[1] >= gR[1] ? 'L' : 'R');
+    r.swing = r.stance === 'L' ? 'R' : 'L';
+    r.swingFootV = r.footV[r.swing];
+    r.kneeFlex = { L: -p.j.Lknee[0], R: -p.j.Rknee[0] };
+    r.hipFlex = { L: p.j.Lhip[0], R: p.j.Rhip[0] };
+    r.pitch = p.p;
+    for (const j of JOINTS) {
+      const P = r.joints[j.id].power;
+      acc.joint[j.id] += Math.max(0, P) * dt;
+      if (!r.estimated[j.id]) { acc.wPos += Math.max(0, P) * dt; acc.wNeg += Math.min(0, P) * dt; }
+    }
+    if (x0 == null) x0 = r.com[0];
+    r.acc = { ...r.acc, ...acc, joint: { ...acc.joint } };
+    r.cot = r.dist > 0.5 ? acc.wPos / (MASS * r.dist) : null;
+  });
   return res;
 }

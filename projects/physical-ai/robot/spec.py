@@ -1,0 +1,110 @@
+"""시뮬레이션 결과로 실제 로봇 요구 사양을 뽑는다 → robot_spec.json
+
+1) 관절별 최대·평균(RMS) 토크, 최대 각속도, 최대 출력, 토크-속도 점
+2) 하드웨어 한계 시험: 제어 지연, 모터 토크 한계, 센서 잡음을 바꿔 가며 넘어지는지
+3) 크기 바꾸기(프루드 상사): 사람 크기 결과를 작은 로봇으로 옮긴 값
+"""
+import copy
+import json
+from multiprocessing import Pool
+
+import numpy as np
+
+import sim
+from biped import JOINT, MASS, SEG, ANKLE_H
+
+JN = [s + k for s in "LR" for k in ("hip", "knee", "ankle")]
+
+
+def requirements(rec):
+    out = {}
+    for k in ("hip", "knee", "ankle"):
+        tau = np.array([r["joints"][s + k][2] for r in rec for s in "LR"])
+        om = np.array([r["joints"][s + k][1] for r in rec for s in "LR"])
+        pw = tau * om
+        out[k] = dict(
+            peak_torque=round(float(np.abs(tau).max()), 1),
+            rms_torque=round(float(np.sqrt((tau ** 2).mean())), 1),
+            peak_speed=round(float(np.abs(om).max()), 2),
+            peak_speed_rpm=round(float(np.abs(om).max() * 60 / (2 * np.pi)), 1),
+            peak_power=round(float(np.abs(pw).max()), 1),
+            p99_torque=round(float(np.percentile(np.abs(tau), 99)), 1),
+            mean_pos_power=round(float(np.clip(pw, 0, None).mean()), 1),
+            mean_abs_power=round(float(np.abs(pw).mean()), 1),
+            range=[round(float(min(r["joints"][s + k][0] for r in rec for s in "LR")), 2),
+                   round(float(max(r["joints"][s + k][0] for r in rec for s in "LR")), 2)],
+            limit=JOINT[k][1],
+            ts=[[round(float(a), 2), round(float(b), 1)] for a, b in zip(om[::3], tau[::3])],
+        )
+    return out
+
+
+def trial(args):
+    kind, val = args
+    s = sim
+    s.LATENCY, s.MOTOR_TAU = 0.001, 0.001
+    noise0 = dict(q=0.0005, dq=0.01, pitch=0.003, gyro=0.01, vcom=0.02)
+    s.NOISE.update(noise0)
+    lim0 = {k: JOINT[k][1] for k in JOINT}
+    if kind == "latency":
+        s.LATENCY = val
+    elif kind == "motor":
+        s.MOTOR_TAU = val
+    elif kind == "noise":
+        s.NOISE.update({k: v * val for k, v in noise0.items()})
+    elif kind == "torque":
+        for k in JOINT:
+            JOINT[k] = (JOINT[k][0], lim0[k] * val) + JOINT[k][2:]
+    ok = 0
+    for seed in range(3):
+        _, _, fall, _, _ = s.run("fb", seed=seed, t_end=12)
+        ok += fall is None
+    return kind, val, ok
+
+
+def froude(req, lam):
+    """길이 λ배, 밀도 같음(질량 λ³배): 시간 √λ, 각속도 1/√λ, 토크 λ⁴, 출력 λ^3.5"""
+    out = {}
+    for k, r in req.items():
+        out[k] = dict(
+            peak_torque=round(r["peak_torque"] * lam ** 4, 2),
+            rms_torque=round(r["rms_torque"] * lam ** 4, 2),
+            peak_speed_rpm=round(r["peak_speed_rpm"] / lam ** 0.5, 1),
+            peak_power=round(r["peak_power"] * lam ** 3.5, 2),
+        )
+    return out
+
+
+if __name__ == "__main__":
+    rec, cmds, fall, steps, s0 = sim.run("fb", seed=0)
+    rec_o, _, fall_o, _, _ = sim.run("open", replay=cmds, start=s0, kick=0.01)
+    _, _, fall_same, _, _ = sim.run("open", replay=cmds, start=s0)
+    json.dump(dict(fb=rec, open=rec_o, fall_fb=fall, fall_open=fall_o, fall_same=fall_same, steps=steps,
+                   push=[sim.PUSH_T, sim.PUSH_F * sim.PUSH_DT], fps=sim.FPS), open("sim_out.json", "w"))
+    req = requirements(rec)
+    trials = ([("latency", v) for v in (0.001, 0.004, 0.01, 0.012, 0.015, 0.02)] +
+              [("motor", v) for v in (0.001, 0.004, 0.01, 0.02)] +
+              [("noise", v) for v in (1, 3, 10, 30)] +
+              [("torque", v) for v in (1.0, 0.9, 0.8, 0.7, 0.6)])
+    with Pool(8) as p:
+        tr = p.map(trial, trials)
+    push = []
+    for F in (200, 420, 500, 600, 700, 800):
+        sim.PUSH_F = F
+        _, _, f, _, _ = sim.run("fb", seed=0)
+        push.append([F * sim.PUSH_DT, f is None])
+    sim.PUSH_F = 420
+    dist = rec[-1]["com"][0] - rec[0]["com"][0]
+    spec = dict(
+        mass=MASS, leg=SEG["thigh"][1] + SEG["shank"][1] + ANKLE_H, speed=round(dist / sim.T_END, 2), steps=steps,
+        fall_open=fall_o, fall_same=fall_same,
+        control=dict(rate_hz=round(1 / sim.DT_CTRL), latency_ms=1, motor_ms=1, noise=sim.NOISE),
+        req=req, trials=tr, push=push,
+        scale={str(l): froude(req, l) for l in (0.5, 0.3)},
+        scale_mass={str(l): round(MASS * l ** 3, 1) for l in (0.5, 0.3)},
+    )
+    json.dump(spec, open("robot_spec.json", "w"), ensure_ascii=False)
+    for k, r in req.items():
+        print(k, {x: r[x] for x in r if x != "ts"})
+    print("trials", tr)
+    print("push", push, "speed", spec["speed"], "open fall", fall_o, "same", fall_same)

@@ -1,0 +1,66 @@
+<mujoco model="physical_ai_biped">
+  <compiler angle="radian"/>
+  <option timestep="0.001" gravity="0 0 -9.81" integrator="implicitfast"/>
+  <default><geom condim="3" solref="0.005 1" solimp="0.95 0.99 0.001"/></default>
+  <worldbody>
+    <geom name="floor" type="plane" size="200 5 0.1" friction="1.0 0.02 0.002" rgba=".2 .3 .3 1"/>
+    <body name="hat" pos="0 0 0.9700">
+      <joint name="rootx" type="slide" axis="1 0 0"/>
+      <joint name="rootz" type="slide" axis="0 0 1"/>
+      <joint name="rooty" type="hinge" axis="0 -1 0"/>
+      <inertial pos="0 0 0.2992" mass="47.4600" diaginertia="1.69076 1.69076 0.53392"/>
+      <geom type="capsule" fromto="0 0 0.05 0 0 0.55" size="0.13" contype="0" conaffinity="0" rgba=".8 .8 .8 1"/>
+      <geom type="sphere" pos="0 0 0.6900000000000001" size="0.11" contype="0" conaffinity="0" rgba=".8 .8 .8 1"/>
+      <site name="imu" pos="0 0 0.25"/>
+      
+      <body name="Lthigh" pos="0 0.09 0">
+        <joint name="Lhip" type="hinge" axis="0 -1 0" range="-0.6 1.8" limited="true" armature="0.08" damping="1.0" frictionloss="0.5"/>
+        <inertial pos="0 0 -0.1948" mass="7.0000" diaginertia="0.12670 0.12670 0.01715"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="0" rgba=".7 .7 .7 1"/>
+        <body name="Lshank" pos="0 0 -0.45">
+          <joint name="Lknee" type="hinge" axis="0 -1 0" range="-2.4 0.0" limited="true" armature="0.06" damping="1.0" frictionloss="0.5"/>
+          <inertial pos="0 0 -0.1948" mass="3.2550" diaginertia="0.05696 0.05696 0.00407"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.05" contype="0" conaffinity="0" rgba=".7 .7 .7 1"/>
+          <body name="Lfoot" pos="0 0 -0.45">
+            <joint name="Lankle" type="hinge" axis="0 -1 0" range="-0.7 0.6" limited="true" armature="0.04" damping="1.0" frictionloss="0.5"/>
+            <inertial pos="0.0650 0 -0.0420" mass="1.0150" diaginertia="0.001 0.005 0.005"/>
+            <geom name="Lheel" type="sphere" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
+            <geom name="Ltoe" type="sphere" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
+            <site name="Lsole" pos="0.065 0 -0.07"/>
+          </body>
+        </body>
+      </body>
+      
+      <body name="Rthigh" pos="0 -0.09 0">
+        <joint name="Rhip" type="hinge" axis="0 -1 0" range="-0.6 1.8" limited="true" armature="0.08" damping="1.0" frictionloss="0.5"/>
+        <inertial pos="0 0 -0.1948" mass="7.0000" diaginertia="0.12670 0.12670 0.01715"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="0" rgba=".7 .7 .7 1"/>
+        <body name="Rshank" pos="0 0 -0.45">
+          <joint name="Rknee" type="hinge" axis="0 -1 0" range="-2.4 0.0" limited="true" armature="0.06" damping="1.0" frictionloss="0.5"/>
+          <inertial pos="0 0 -0.1948" mass="3.2550" diaginertia="0.05696 0.05696 0.00407"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.05" contype="0" conaffinity="0" rgba=".7 .7 .7 1"/>
+          <body name="Rfoot" pos="0 0 -0.45">
+            <joint name="Rankle" type="hinge" axis="0 -1 0" range="-0.7 0.6" limited="true" armature="0.04" damping="1.0" frictionloss="0.5"/>
+            <inertial pos="0.0650 0 -0.0420" mass="1.0150" diaginertia="0.001 0.005 0.005"/>
+            <geom name="Rheel" type="sphere" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
+            <geom name="Rtoe" type="sphere" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
+            <site name="Rsole" pos="0.065 0 -0.07"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="Lhip_m" joint="Lhip" ctrlrange="-250 250" ctrllimited="true"/>
+    <motor name="Lknee_m" joint="Lknee" ctrlrange="-250 250" ctrllimited="true"/>
+    <motor name="Lankle_m" joint="Lankle" ctrlrange="-200 200" ctrllimited="true"/>
+    <motor name="Rhip_m" joint="Rhip" ctrlrange="-250 250" ctrllimited="true"/>
+    <motor name="Rknee_m" joint="Rknee" ctrlrange="-250 250" ctrllimited="true"/>
+    <motor name="Rankle_m" joint="Rankle" ctrlrange="-200 200" ctrllimited="true"/>
+  </actuator>
+  <sensor>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+  </sensor>
+</mujoco>

@@ -47,7 +47,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--fb);outline-off
 #panel[hidden]{display:none}
 .ph{display:flex;gap:6px;align-items:center;padding:10px 10px 0}
 .tabs{display:flex;gap:4px;flex:1}
-.tabs button{flex:1;min-height:38px;font-size:14px;padding:0 6px}
+.tabs button{flex:1;min-height:38px;font-size:13px;padding:0 4px;white-space:nowrap}
 #pclose{min-height:38px;width:38px;padding:0;font-size:20px}
 .lane-pick{display:flex;gap:6px;align-items:center;padding:8px 12px 0;font-size:13px;color:var(--mute)}
 .lane-pick button{min-height:34px;font-size:13px}
@@ -120,6 +120,11 @@ td small{color:var(--mute)}
 .ramp .rb{height:8px;border-radius:4px;background:linear-gradient(90deg,#4cc9f0,#9fb5b0 50%,#ff9f43);margin:3px 0}
 .ramp .rl{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
 .ramp p{margin:6px 0 0;line-height:1.45}
+.trow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0;font-size:12.5px}
+.trow b{width:108px;font-weight:600;color:#d3e2de}
+.trow span{border-radius:99px;padding:1px 8px;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.trow .ok{color:#9be564;border-color:#3d6a2c}.trow .ng{color:#ff8a75;border-color:#7a3328}.trow .mid{color:#ffd166;border-color:#7a6528}
+#tab-robot table{font-size:12.5px}#tab-robot th{font-size:11.5px;line-height:1.25}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
 @media(max-width:860px){
   :root{--pw:100%}
@@ -147,7 +152,7 @@ td small{color:var(--mute)}
   <div id="load">3D 장면 불러오는 중… 0%</div>
   <div class="top">
     <h1>Physical AI</h1>
-    <p class="sub">더미의 몸 색이 그 부위 관절이 지금 하는 일입니다. 주황은 근육이 힘을 내는 중, 파랑은 브레이크를 거는 중이고, 진할수록 일이 큽니다.</p>
+    <p class="sub">MuJoCo 물리 엔진에서 모터 토크로 걷는 로봇입니다. 팔다리 껍데기 색이 그 관절 모터가 지금 하는 일입니다. 주황은 힘을 내는 중, 파랑은 브레이크를 거는 중이고, 진할수록 일이 큽니다.</p>
     <div class="legend">
       <span><i style="background:#ffd166"></i>중력</span><span><i style="background:#b39dff"></i>지면반력</span>
       <span><i style="background:#4cc9f0"></i>몸통 속도</span><span><i style="background:#ff5fa2"></i>관절 토크</span>
@@ -190,7 +195,7 @@ td small{color:var(--mute)}
   <aside id="panel" aria-label="분석 패널">
     <div class="ph">
       <div class="tabs" role="tablist">
-        <button data-tab="live" class="on">측정값</button><button data-tab="learn">움직임 해설</button><button data-tab="road">공부 로드맵</button>
+        <button data-tab="live" class="on">측정값</button><button data-tab="learn">움직임 해설</button><button data-tab="robot">로봇 만들기</button><button data-tab="road">공부 로드맵</button>
       </div>
       <button id="pclose" aria-label="패널 닫기">×</button>
     </div>
@@ -207,11 +212,32 @@ td small{color:var(--mute)}
         <table><thead><tr><th>관절</th><th>각도</th><th>토크 N·m</th><th>일률 W</th></tr></thead><tbody id="jt"></tbody></table>
         <h3>출발부터 지금까지</h3>
         <div class="kpis" id="cum"></div>
-        <p class="note">몸무게 70 kg 가정. 화면 속 관절 위치를 미분해 속도·가속도를 구하고, 질량을 곱해 힘·토크를 거꾸로 계산한 추정값입니다(역동역학). 각 조각은 점질량으로 보았고, 지면반력의 앞뒤 성분은 역진자 가정으로 잡았습니다.</p>
+        <p class="note">다리 관절(엉덩이·무릎·발목)의 토크·일률과 지면반력은 MuJoCo 물리 시뮬레이션에서 모터와 발바닥 접촉이 실제로 낸 값입니다(1 kHz 제어, 센서 잡음·1 ms 지연·모터 응답 포함). 어깨는 시뮬레이션에서 몸통 질량에 포함돼 모터가 없으므로, 화면 속 팔 움직임에서 거꾸로 계산한 표시용 추정값입니다. 몸통은 앞뒤·위아래·숙임만 움직이는 평면 로봇이고, 옆 흔들림은 표시용입니다.</p>
       </section>
       <section id="tab-learn" hidden>
         <p class="intro">화면 양옆의 설명 상자를 누르면 해당 설명으로 이동합니다. 각 카드의 버튼으로 화살표를 켜고 끌 수 있습니다.</p>
         <div id="cards"></div>
+      </section>
+      <section id="tab-robot" hidden>
+        <p class="intro">이 로봇은 MuJoCo 물리 엔진 위에서 모터 토크만으로 걷습니다. 실제 로봇처럼 센서 잡음, 1 ms 지연, 모터 응답, 토크 한계, 관절 범위, 모터 회전자 관성을 넣었습니다. 아래 숫자는 이 시뮬레이션에서 나온 실제 로봇의 요구 사양입니다.</p>
+        <div id="rsum" class="chips" style="margin-top:8px"></div>
+        <h3>관절별 요구 사양 (사람 크기, 70 kg)</h3>
+        <table id="rreq"></table>
+        <p class="note">RMS 토크는 모터가 오래 버텨야 하는 연속 토크(발열)의 기준이고, 최대 토크는 순간 토크의 기준입니다.</p>
+        <h3>관절별 토크–속도 점 (한 점 = 한 순간)</h3>
+        <div id="rts" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"></div>
+        <p class="note">점선 상자는 이 모델에 넣은 토크 한계입니다. 모터를 고를 때 모든 점이 모터의 토크–속도 곡선 안에 들어와야 합니다.</p>
+        <h3>모터 고르기 (여유를 둔 권장값)</h3>
+        <table id="rmotor"></table>
+        <h3>하드웨어 한계 시험 (잡음 3가지 × 12초 걷기)</h3>
+        <div id="rtrial"></div>
+        <h3>크기를 줄이면 (같은 모양·같은 재료, 프루드 상사)</h3>
+        <table id="rscale"></table>
+        <p class="note">길이를 λ배 하면 질량은 λ³배, 시간은 √λ배가 됩니다. 그래서 토크는 λ⁴배, 각속도는 1/√λ배, 출력은 λ³·⁵배입니다. 책상 위 크기 로봇은 취미용 서보 모터로도 시작할 수 있습니다.</p>
+        <h3>부품별로 공부할 것</h3>
+        <div id="rparts"></div>
+        <h3>내려받기</h3>
+        <div class="chips" id="rdl"></div>
       </section>
       <section id="tab-road" hidden>
         <p class="intro">이 장면을 처음부터 직접 만들고 이해하려면 아래 순서로 공부하면 됩니다. 각 단계 아래 초록 글씨는 이 화면에서 그 내용이 보이는 곳입니다.</p>
@@ -240,10 +266,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, MASS, G, JOINTS } from './physical-ai/biomech.js';
-import { CONCEPTS, ROADMAP } from './physical-ai/concepts.js';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js';
 
-const FALL_T = 2.34, PUSH_T = 7.0, FPS = 30;
+const PHYS = await fetch('physical-ai/physics.json').then((r) => r.json());
+const SPEC = await fetch('physical-ai/robot_spec.json').then((r) => r.json());
+const FALL_T = PHYS.fall_open, PUSH_T = PHYS.push[0], FPS = PHYS.fps;
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const stage = $('#stage');
@@ -460,7 +488,7 @@ const C_POS = new THREE.Color('#ff9f43'), C_NEG = new THREE.Color('#4cc9f0'), C_
 const P_MAX = 120;
 let hlJoint = null;
 function jointOf(name) {
-  const m = name.match(/^(open|fb)_([LR])(thigh|shin|foot|knee_j|uarm|farm|hand|sho)$/);
+  const m = name.match(/^(open|fb)_([LR])(thigh|shin|foot|knee_j|uarm|farm|hand|sho)(_|$)/);
   return m ? { lane: m[1], id: m[2] + PART_JOINT[m[3]] } : null;
 }
 function powerColor(p, out) {
@@ -470,15 +498,14 @@ function powerColor(p, out) {
 const tmpC = new THREE.Color();
 function tintBody(r) {
   for (const o of TINT) {
+    if (!o.userData.tint) continue;                 // 고무·강철·표식은 고정 색
     const j = o.userData.j ?? (o.userData.j = jointOf(o.name) || false);
     const mine = o.name.startsWith(lane + '_');
-    if (!mine || !r || !r.valid) {
-      o.material.color.copy(mine && !j ? C_MID : o.userData.base);
-      if (mine && j && r && !r.valid) o.material.color.copy(o.userData.base);
+    if (!mine || !j || !r || !r.valid) {
+      o.material.color.copy(o.userData.base);
       o.material.emissive?.setRGB(0, 0, 0);
       continue;
     }
-    if (!j) { o.material.color.copy(C_MID).multiplyScalar(0.85); o.material.emissive?.setRGB(0, 0, 0); continue; }
     const p = r.joints[j.id].power;
     powerColor(p, o.material.color);
     if (o.material.emissive) {
@@ -496,7 +523,7 @@ new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
     const flat = /^(ground|lane|tick|rec|m_)/.test(o.name);
     o.castShadow = !flat; o.receiveShadow = true;
     if (/^(ground|lane)/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; groundMats.push(o.material); }
-    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; o.userData.base = o.material.color.clone(); TINT.push(o); }
+    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; o.userData.base = o.material.color.clone(); o.userData.tint = o.material.name.startsWith('tint'); TINT.push(o); }
   });
   scene.add(root);
   fbPelvis = root.getObjectByName('fb_pelvis');
@@ -515,13 +542,17 @@ new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
   // 관절 위치를 한 번 훑어 기록한 뒤 역동역학 계산
   for (const ln of ['fb', 'open']) {
     const frames = sample(root, mixer, ln, clipLen, FPS);
-    DATA[ln] = analyze(frames, FPS, ln === 'open' ? { validUntil: FALL_T - 0.05 } : { pushT: PUSH_T });
+    DATA[ln] = analyze(frames, FPS, ln === 'open' ? { validUntil: FALL_T } : { pushT: PUSH_T });
+    // 다리 관절·지면반력은 MuJoCo 물리 시뮬레이션에서 모터와 접촉이 실제로 낸 값으로 바꾼다
+    mergePhysics(DATA[ln], PHYS[ln], FPS, ln === 'open' ? FALL_T : Infinity);
     LANE_Z[ln] = frames[0].hip[2];
-    let start = 0;                                   // 디딤기 진행률
+    const starts = [0];                              // 디딤기 진행률
+    DATA[ln].forEach((r, i) => { if (i > 0 && r.valid && DATA[ln][i - 1].valid && DATA[ln][i - 1].stance !== r.stance) starts.push(i); });
+    const stepLen = starts.length > 2 ? (starts.at(-1) - starts[1]) / (starts.length - 2) : 15;
+    let k = 0;
     DATA[ln].forEach((r, i) => {
-      if (!r.valid) return;
-      if (i > 0 && DATA[ln][i - 1].valid && DATA[ln][i - 1].stance !== r.stance) start = i;
-      r.phase = Math.min(1, (i - start) / 12);
+      while (k + 1 < starts.length && starts[k + 1] <= i) k++;
+      r.phase = Math.min(1, (i - starts[k]) / stepLen);
     });
   }
   mixer.setTime(0);
@@ -562,10 +593,72 @@ $('#road').innerHTML = ROADMAP.map((r) => `
   <li><b>${esc(r.step)}</b><ul>${r.items.map((x) => `<li style="list-style:disc;padding:0;margin:0">${esc(x)}</li>`).join('')}</ul>
   <div class="here">이 화면에서: ${esc(r.here)}</div>${r.books ? `<div class="bk">참고서: ${esc(r.books)}</div>` : ''}</li>`).join('');
 
+/* 로봇 만들기 탭 */
+const JK = [['hip', '엉덩이'], ['knee', '무릎'], ['ankle', '발목']];
+const deg = (r) => Math.round(r * 57.2958);
+let robotBuilt = false;
+function buildRobotTab() {
+  if (robotBuilt) return; robotBuilt = true;
+  const S = SPEC, q = S.req;
+  const tr = (kind) => S.trials.filter((t) => t[0] === kind);
+  const latOk = Math.max(...tr('latency').filter((t) => t[2] === 3).map((t) => t[1])) * 1000;
+  const latFail = Math.min(...tr('latency').filter((t) => t[2] === 0).map((t) => t[1])) * 1000;
+  const pushOk = Math.max(...S.push.filter((p) => p[1]).map((p) => p[0]));
+  const pushFail = Math.min(...S.push.filter((p) => !p[1]).map((p) => p[0]));
+  const chip = (t) => `<span>${esc(t)}</span>`;
+  $('#rsum').innerHTML = [
+    `평균 속도 ${S.speed} m/s`, `12초 동안 ${S.steps}걸음`, `${pushOk} N·s 밀기 견딤 · ${pushFail} N·s에서 넘어짐`,
+    `기록 재생: 출발 속도 1 cm/s 차이로 ${S.fall_open.toFixed(2)}초에 넘어짐`, `같은 출발로 재생해도 ${S.fall_same.toFixed(1)}초에 넘어짐`,
+  ].map(chip).join('');
+  $('#rreq').innerHTML = `<thead><tr><th>관절</th><th>최대 토크</th><th>99% 토크</th><th>RMS 토크</th><th>최대 속도</th><th>최대 출력</th><th>움직인 범위</th></tr></thead><tbody>` +
+    JK.map(([k, nm]) => { const r = q[k]; return `<tr><td>${nm}</td><td>${r.peak_torque} N·m</td><td>${r.p99_torque} N·m</td><td>${r.rms_torque} N·m</td><td>${r.peak_speed_rpm} rpm</td><td>${f0(r.peak_power)} W</td><td>${deg(r.range[0])}°~${deg(r.range[1])}°</td></tr>`; }).join('') + '</tbody>';
+  const G_RATIO = 9, G_EFF = 0.9;
+  $('#rmotor').innerHTML = `<thead><tr><th>관절</th><th>출력축 연속 토크<br><small>RMS×1.5</small></th><th>출력축 순간 토크<br><small>최대×1.2</small></th><th>출력축 속도<br><small>최대×1.3</small></th><th>모터축 (감속 ${G_RATIO}:1)</th></tr></thead><tbody>` +
+    JK.map(([k, nm]) => { const r = q[k]; const cont = r.rms_torque * 1.5, pk = r.peak_torque * 1.2, sp = r.peak_speed_rpm * 1.3;
+      return `<tr><td>${nm}</td><td>${f0(cont)} N·m</td><td>${f0(pk)} N·m</td><td>${f0(sp)} rpm</td><td>${f1(pk / G_RATIO / G_EFF)} N·m · ${f0(sp * G_RATIO)} rpm</td></tr>`; }).join('') + '</tbody>';
+  const NAMES = { latency: ['센서→명령 지연', (v) => `${+(v * 1000).toFixed(1)} ms`], motor: ['모터 전류 응답', (v) => `${+(v * 1000).toFixed(1)} ms`], noise: ['센서 잡음', (v) => `×${v}`], torque: ['모터 토크 한계', (v) => `${Math.round(v * 100)}%`] };
+  $('#rtrial').innerHTML = Object.entries(NAMES).map(([k, [nm, fmt]]) =>
+    `<div class="trow"><b>${nm}</b>${tr(k).map((t) => `<span class="${t[2] === 3 ? 'ok' : t[2] === 0 ? 'ng' : 'mid'}">${fmt(t[1])} ${t[2] === 3 ? '걸음' : t[2] === 0 ? '넘어짐' : `${t[2]}/3`}</span>`).join('')}</div>`).join('') +
+    `<div class="trow"><b>밀기</b>${S.push.map((p) => `<span class="${p[1] ? 'ok' : 'ng'}">${p[0]} N·s ${p[1] ? '버팀' : '넘어짐'}</span>`).join('')}</div>`;
+  $('#rscale').innerHTML = `<thead><tr><th>크기</th><th>몸무게</th><th>엉덩이 최대 토크</th><th>무릎 최대 토크</th><th>발목 최대 토크</th><th>최대 속도</th></tr></thead><tbody>` +
+    [['1', S.mass, q], ...Object.keys(S.scale).map((l) => [l, S.scale_mass[l], S.scale[l]])].map(([l, m, r]) =>
+      `<tr><td>${l === '1' ? '사람 크기' : `${l}배 (다리 ${f2(S.leg * l)} m)`}</td><td>${m} kg</td>${JK.map(([k]) => `<td>${r[k].peak_torque} N·m</td>`).join('')}<td>${Math.max(...JK.map(([k]) => r[k].peak_speed_rpm))} rpm</td></tr>`).join('') + '</tbody>';
+  const mech = 2 * JK.reduce((a, [k]) => a + q[k].mean_pos_power, 0), elec = mech / 0.5;
+  const fill = {
+    hip_peak: q.hip.peak_torque, hip_rms: q.hip.rms_torque, q_noise: (S.control.noise.q * 57.2958).toFixed(2),
+    lat_ok: latOk, lat_fail: latFail, mech_w: f0(mech), elec_w: f0(elec), wh: f0(elec * 0.5), peak_w: f0(Math.max(...JK.map(([k]) => q[k].peak_power))),
+    hip_range: `${deg(q.hip.range[0])}~${deg(q.hip.range[1])}`, knee_range: `${deg(q.knee.range[0])}~${deg(q.knee.range[1])}`, ankle_range: `${deg(q.ankle.range[0])}~${deg(q.ankle.range[1])}`,
+  };
+  $('#rparts').innerHTML = ROBOT_PARTS.map((pt) => `
+    <article class="card"><header><i style="background:#5fe0bd"></i><h4>${esc(pt.title)}</h4></header>
+      <div class="where">어디에: ${esc(pt.where)}</div>
+      <p>${esc(pt.why.replace(/\{(\w+)\}/g, (_, k) => fill[k] ?? k))}</p>
+      <div class="chips">${pt.learn.map((x) => `<span>${esc(x)}</span>`).join('')}</div></article>`).join('');
+  $('#rdl').innerHTML = [['biped.xml', 'MuJoCo 로봇 모델'], ['robot/biped.py', '모델 만드는 코드'], ['robot/sim.py', '제어기·시뮬레이션'], ['robot/spec.py', '사양 계산'], ['robot_spec.json', '사양 결과']]
+    .map(([f, d]) => `<a href="physical-ai/${f}" download style="color:var(--fb);font-size:13px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;text-decoration:none">${esc(d)} · ${esc(f.split('/').pop())}</a>`).join('');
+}
+function drawTS() {
+  const box = $('#rts');
+  if (!box.children.length) box.innerHTML = JK.map(([k, nm]) => `<div><canvas data-ts="${k}" style="width:100%;height:120px;background:#0e2023;border:1px solid var(--line);border-radius:8px;display:block"></canvas><div class="note" style="margin:2px 0 0;text-align:center">${nm}</div></div>`).join('');
+  box.querySelectorAll('canvas').forEach((c) => {
+    const r = SPEC.req[c.dataset.ts], dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (!w) return;
+    c.width = w * dpr; c.height = h * dpr;
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const wMax = Math.max(...r.ts.map((p) => Math.abs(p[0]))) * 1.15, tMax = r.limit * 1.1;
+    const X = (v) => w / 2 + v / wMax * (w / 2 - 6), Y = (t) => h / 2 - t / tMax * (h / 2 - 6);
+    g.strokeStyle = '#24403f'; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+    g.setLineDash([4, 3]); g.strokeStyle = '#93aaa6'; g.strokeRect(6, Y(r.limit), w - 12, Y(-r.limit) - Y(r.limit)); g.setLineDash([]);
+    for (const [om, tau] of r.ts) { g.fillStyle = om * tau >= 0 ? 'rgba(255,159,67,.55)' : 'rgba(76,201,240,.55)'; g.fillRect(X(om) - 1, Y(tau) - 1, 2.2, 2.2); }
+    g.fillStyle = '#93aaa6'; g.font = '10px "IBM Plex Sans KR",sans-serif';
+    g.fillText(`±${r.limit} N·m`, 8, Y(r.limit) - 2); g.fillText('속도 →', w - 40, h / 2 - 3);
+  });
+}
 function setTab(id) {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
-  for (const t of ['live', 'learn', 'road']) $('#tab-' + t).hidden = t !== id;
-  $('.lane-pick').style.display = id === 'road' ? 'none' : '';
+  for (const t of ['live', 'learn', 'robot', 'road']) $('#tab-' + t).hidden = t !== id;
+  if (id === 'robot') { buildRobotTab(); drawTS(); }
+  $('.lane-pick').style.display = id === 'road' || id === 'robot' ? 'none' : '';
 }
 document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
 function setPanel(open) {
@@ -734,7 +827,7 @@ function updateBodyMap(r, t) {
     if (!q) { el.querySelector('.jp').textContent = '—'; el.querySelector('.js').textContent = ''; el.querySelector('em').textContent = ''; return; }
     const role = j.leg ? (j.side === vr.stance ? '디딤' : '흔들') : '팔';
     const col = hex(powerColor(q.power, tmpC));
-    el.querySelector('em').textContent = role;
+    el.querySelector('em').textContent = vr.estimated?.[id] ? role + '·추정' : role;
     const pb = el.querySelector('.jp');
     pb.style.color = col;
     pb.innerHTML = `${q.power > 0 ? '+' : ''}${f0(q.power)} W<small>${Math.abs(q.power) < 3 ? '쉼' : q.power > 0 ? '힘냄' : '브레이크'}</small>`;
