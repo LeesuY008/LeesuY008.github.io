@@ -51,6 +51,13 @@
   .more { margin-top: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 9px 14px; cursor: pointer; font: inherit; font-size: 14px; }
   .back { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: 14px; padding: 0; margin-bottom: 10px; }
   [hidden] { display: none !important; }
+  .locrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .locrow #locMsg { flex: 1 1 240px; }
+  .locrow button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 14px; }
+  .filters label { display: inline-flex; gap: 6px; align-items: center; }
+  .filters select { padding: 7px 10px; font-size: 14px; }
+  .dist { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
   .topnav { display: flex; gap: 8px; margin-bottom: 14px; }
   .topnav button, .topnav a { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card);
     color: var(--text); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; text-decoration: none; }
@@ -68,7 +75,7 @@
     <button type="button" id="navHome">⌂ 첫 페이지</button>
   </nav>
   <h1>농산물 판매처 찾기</h1>
-  <p class="sub">작물을 고르면 사진과 주산지, GAP 인증 산지, 로컬푸드 직매장, 씨앗·묘목 업체, 지역 농업기술센터 연락처를 보여줍니다.
+  <p class="sub">작물을 고르면 사진과 주산지, GAP 인증 산지, 로컬푸드 직매장, 씨앗·묘목 업체, 지역 농업기술센터 연락처를 <b>내 위치에서 가까운 순</b>으로 보여줍니다.
     개별 농가 연락처는 공개 자료에 없어서 <b>지역 문의처</b>로 연결합니다.</p>
 
   <div class="card">
@@ -86,6 +93,18 @@
   <div id="detail" hidden>
     <button class="back" id="back">← 작물 목록</button>
     <div class="card hero" id="hero"></div>
+    <div class="card" id="locCard">
+      <div class="locrow"><span id="locMsg"></span><button type="button" id="locBtn">📍 내 위치 다시 찾기</button></div>
+      <div class="filters">
+        <label>정렬 <select id="sortSel" aria-label="정렬"></select></label>
+        <label>거리 <select id="kmSel" aria-label="거리 범위">
+          <option value="0">전체</option><option value="10">10km 이내</option><option value="30">30km 이내</option>
+          <option value="50">50km 이내</option><option value="100">100km 이내</option></select></label>
+        <label><input type="checkbox" id="telOnly"> 전화번호 있는 곳만</label>
+      </div>
+      <p class="meta" style="margin:8px 0 0">판매량·구매량은 매장별로 공개된 자료가 없습니다. 대신 이 작물의 <b>지역별 생산계획량·재배면적·인증 농가 수</b>(GAP)로 정렬할 수 있고,
+        직매장은 그 지역에서 이 작물을 많이 생산할수록 위로 올라옵니다. 거리는 직선거리이고 읍·면·동 중심 기준이라 실제와 몇 km 다를 수 있습니다.</p>
+    </div>
     <div class="card" id="gapCard"></div>
     <div class="card" id="storeCard"></div>
     <div class="card" id="seedCard"></div>
@@ -109,6 +128,70 @@ const CHO = "ㄱㄱㄴㄷㄷㄹㅁㅂㅂㅅㅅㅇㅈㅈㅊㅋㅌㅍㅎ";
 const initial = (w) => { const c = w.charCodeAt(0) - 0xac00; return c >= 0 && c <= 11171 ? CHO[Math.floor(c / 588)] : w[0]; };
 const byName = (a, b) => a.name.localeCompare(b.name, "ko");
 let D = {}, cat = "전체", current = null;
+// 내 위치: 이 브라우저 안에서 거리 계산에만 쓰고 어디로도 보내지 않는다
+let here = null, locState = "idle";
+let sortBy = "near", radius = 0, telOnly = false;
+const SORTS = { near: "가까운 순", plan: "생산량 많은 순", area: "재배면적 넓은 순", certs: "인증 농가 많은 순", name: "가나다순" };
+try { here = JSON.parse(sessionStorage.getItem("crops.here")) || null; if (here) locState = "ok"; } catch (e) { here = null; }
+
+function distKm(a, b) {
+  const r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+// 시·군·구 중심 (없으면 시·도 중심)
+const pt = (sido, sgg) => D.geo.sgg[`${sido} ${sgg || ""}`.trim()] || D.geo.sgg[sido] || D.geo.sido[sido] || null;
+// 거리 기준점: GPS 위치, 없으면 고른 시·군·구(또는 시·도) 중심
+function ref() {
+  if (here) return { p: [here.lat, here.lng], label: "내 위치" };
+  const s = $("#sido").value, g = $("#sigungu").value;
+  const p = s ? pt(s, g) : null;
+  return p ? { p, label: `${SIDO[s]}${g ? " " + g : ""} 중심` } : null;
+}
+const kmText = (d) => d == null ? "" : `<span class="dist">약 ${d < 10 ? d.toFixed(1) : fmt(Math.round(d))}km</span>`;
+// 거리 범위 거르기 + 정렬. keyFn 은 [주 정렬값(내림차순), ...] 또는 거리
+function arrange(items, sb, R, extra = {}) {
+  let out = items;
+  if (R && radius) out = out.filter((x) => x.d != null && x.d <= radius);
+  const near = (a, b) => (a.d ?? 1e9) - (b.d ?? 1e9);
+  const desc = (f) => (a, b) => (f(b) - f(a)) || near(a, b);
+  const cmp = sb === "near" ? near : sb === "name" ? ((a, b) => extra.name(a).localeCompare(extra.name(b), "ko"))
+    : extra[sb] ? desc(extra[sb]) : near;
+  return [...out].sort(cmp);
+}
+
+function askLocation(force = false) {
+  if (!force && locState !== "idle") return;
+  if (!("geolocation" in navigator) || !window.isSecureContext) { locState = "unsupported"; renderDetail(); return; }
+  locState = "asking"; renderLoc();
+  navigator.geolocation.getCurrentPosition((pos) => {
+    here = { lat: +pos.coords.latitude.toFixed(4), lng: +pos.coords.longitude.toFixed(4) };
+    try { sessionStorage.setItem("crops.here", JSON.stringify(here)); } catch (e) { /* 저장 못 해도 괜찮음 */ }
+    locState = "ok"; renderDetail();
+  }, () => { here = null; locState = "denied"; renderDetail(); },
+  { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
+function renderLoc() {
+  const R = ref();
+  const msg = {
+    asking: "📍 내 위치를 찾는 중입니다… (브라우저에서 위치 권한을 허용해 주세요)",
+    ok: "📍 <b>내 위치</b>에서 가까운 순으로 보여 드려요. 위치는 이 기기 안에서 거리 계산에만 쓰고 어디에도 보내지 않습니다.",
+    denied: "위치를 가져오지 못했습니다(권한 거부 또는 시간 초과).",
+    unsupported: "이 브라우저에서는 위치를 쓸 수 없습니다.",
+    idle: "",
+  }[locState];
+  const fallback = locState !== "ok" && locState !== "asking"
+    ? (R ? ` 대신 <b>${esc(R.label)}</b>에서 가까운 순으로 보여 드려요.` : " 위에서 시·도나 시·군·구를 고르면 그곳 중심에서 가까운 순으로 보여 드려요.") : "";
+  $("#locMsg").innerHTML = msg + fallback;
+  $("#locBtn").hidden = locState === "asking";
+  $("#sortSel").innerHTML = Object.entries(SORTS).map(([k, v]) =>
+    `<option value="${k}"${k === sortBy ? " selected" : ""}${k === "near" && !R ? " disabled" : ""}>${v}${k === "near" && !R ? " (위치 필요)" : ""}</option>`).join("");
+  if (!R && sortBy === "near") $("#sortSel").value = "plan";
+  $("#kmSel").value = String(radius);
+  $("#kmSel").disabled = !R;
+  $("#telOnly").checked = telOnly;
+}
 
 const tel = (t) => t ? `<a class="tel" href="tel:${esc(t.replace(/-/g, ""))}">☎ ${esc(t)}</a>` : "";
 const home = (u) => /^https?:\/\//i.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener">홈페이지</a>` : "";
@@ -133,7 +216,7 @@ function contactLine(x) {
 }
 
 async function load() {
-  const names = ["crops", "gap", "stores", "contacts", "nurseries"];
+  const names = ["crops", "gap", "stores", "contacts", "nurseries", "geo"];
   const res = await Promise.all(names.map((n) => fetch(`../data/crops/${n}.json`).then((r) => {
     if (!r.ok) throw new Error(n); return r.json(); })));
   names.forEach((n, i) => (D[n] = res[i]));
@@ -188,59 +271,100 @@ function renderDetail() {
       <p class="meta">주산지 (참고용): ${c.main_regions.map((r) => `<span class="tag">${esc(SIDO[r] || r)}</span>`).join("")}</p>
       ${c.aliases.length > 1 ? `<p class="meta">다른 이름: ${c.aliases.slice(1).map(esc).join(", ")}</p>` : ""}</div>`;
 
+  renderLoc();
+  const R = ref();
+  const sb = sortBy === "near" && !R ? "plan" : sortBy;
+  const by = `${SORTS[sb]}${sb === "near" ? ` (${R.label} 기준)` : ""}`;
+  const dist = (p) => (R && p ? distKm(R.p, p) : null);
+  const inPlace = (x) => (!sido || x.sido === sido) && (!sgg || x.sigungu === sgg);
+  const gapAll = D.gap.by_crop[c.key] || [];
+  const prod = {};
+  gapAll.forEach((r) => (prod[`${r.sido} ${r.sigungu}`.trim()] = r));
+
   // GAP 인증 산지
-  const gap = (D.gap.by_crop[c.key] || []).filter((r) => (!sido || r.sido === sido) && (!sgg || r.sigungu === sgg));
+  const gap = arrange(gapAll.filter(inPlace).map((r) => ({ ...r, d: dist(pt(r.sido, r.sigungu)) })), sb, R,
+    { plan: (x) => x.plan_t, area: (x) => x.area_m2, certs: (x) => x.certs, name: (x) => `${x.sido} ${x.sigungu}` });
   const g = $("#gapCard");
-  g.innerHTML = `<h3>GAP 인증 산지 <small>${esc(place)} · ${fmt(gap.length)}개 지역 · 면적 큰 순</small></h3>
+  g.innerHTML = `<h3>GAP 인증 산지 <small>${esc(place)} · ${fmt(gap.length)}개 지역 · ${esc(by)}</small></h3>
     <p class="note">공개 자료에는 농가 이름과 전화번호가 없습니다. 지역별 인증 현황과 그 지역 농업기술센터 연락처를 함께 보여드려요. 농업기술센터에 문의하면 해당 작물 농가나 작목반을 안내받을 수 있습니다.</p>
-    <ul class="list"></ul><button class="more"></button>${sourceNote(D.gap.meta)}`;
+    <ul class="list"></ul><button class="more"></button>${sourceNote(D.gap.meta, " · 거리는 시·군·구 중심까지")}`;
   pager(g, gap, (r) => {
     const ct = firstContact(r.sido, r.sigungu);
-    return `<li><b>${esc(c.name)}</b> · ${esc(SIDO[r.sido])} ${esc(r.sigungu)}
+    return `<li><b>${esc(c.name)}</b> · ${esc(SIDO[r.sido])} ${esc(r.sigungu)}${kmText(r.d)}
       <div class="meta">GAP 인증 ${fmt(r.certs)}건 · 재배면적 ${ha(r.area_m2)} · 생산계획 ${fmt(r.plan_t)}톤</div>
       <div>${ct ? `문의: ${contactLine(ct)}` : '<span class="meta">이 지역 문의처 정보가 없습니다.</span>'}</div></li>`;
-  }, `${esc(place)}에는 ${esc(c.name)} GAP 인증 기록이 없습니다. 아래 지역 문의처에 물어보세요.`);
+  }, radius && R ? `${esc(R.label)}에서 ${radius}km 안에는 ${esc(c.name)} GAP 인증 기록이 없습니다. 거리 범위를 넓혀 보세요.`
+    : `${esc(place)}에는 ${esc(c.name)} GAP 인증 기록이 없습니다. 아래 지역 문의처에 물어보세요.`);
 
-  // 직매장
+  // 직매장: 지역을 골랐으면 그 지역, 아니면 전국
   const s = $("#storeCard");
   let stores = [];
-  if (sido) Object.entries(D.stores.by_region).forEach(([k, v]) => {
+  Object.entries(D.stores.by_region).forEach(([k, v]) => {
     const [ks, kg] = k.split(" ");
-    if (ks === sido && (!sgg || kg === sgg)) stores = stores.concat(v.map((x) => ({ ...x, k })));
+    if ((!sido || ks === sido) && (!sgg || kg === sgg)) stores = stores.concat(v.map((x) => ({ ...x, k, sido: ks, sigungu: kg || "" })));
   });
-  stores.sort((a, b) => (b.tel ? 1 : 0) - (a.tel ? 1 : 0));
-  s.innerHTML = `<h3>로컬푸드 직매장 <small>${esc(place)}${sido ? ` · ${fmt(stores.length)}곳` : ""}</small></h3>
-    <p class="meta">지역 농가가 직접 내놓는 농산물을 파는 매장입니다. 품목은 철마다 달라서 방문 전에 전화로 확인하세요.</p>
+  if (telOnly) stores = stores.filter((x) => x.tel);
+  const pv = (x) => prod[x.k] || {};
+  stores = arrange(stores.map((x) => ({ ...x, d: dist(x.lat != null ? [x.lat, x.lng] : pt(x.sido, x.sigungu)) })), sb, R,
+    { plan: (x) => pv(x).plan_t || 0, area: (x) => pv(x).area_m2 || 0, certs: (x) => pv(x).certs || 0, name: (x) => x.name });
+  s.innerHTML = `<h3>로컬푸드 직매장 <small>${esc(place)} · ${fmt(stores.length)}곳 · ${esc(by)}</small></h3>
+    <p class="meta">지역 농가가 직접 내놓는 농산물을 파는 매장입니다. 품목은 철마다 달라서 방문 전에 전화로 확인하세요.
+      생산량 순은 매장이 있는 시·군·구의 ${esc(c.name)} 생산계획량 기준입니다.</p>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.stores.meta, " · 전화번호는 2023년 자료라 바뀌었을 수 있습니다")}`;
-  pager(s, stores, (x) => `<li><b>${esc(x.name)}</b> ${tel(x.tel)}
-      <div class="meta">${esc(x.addr)}${x.hours ? " · " + esc(x.hours) : ""}</div></li>`,
-    sido ? `${esc(place)}에 등록된 직매장이 없습니다.` : "위에서 시·도를 고르면 그 지역 직매장이 나옵니다.");
+  pager(s, stores, (x) => {
+    const p = prod[x.k];
+    return `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}
+      <div class="meta">${esc(x.addr)}${x.hours ? " · " + esc(x.hours) : ""}</div>
+      ${p ? `<div class="meta">이 지역 ${esc(c.name)} 생산계획 ${fmt(p.plan_t)}톤 · GAP 인증 ${fmt(p.certs)}건</div>` : ""}</li>`;
+  }, radius && R ? `${esc(R.label)}에서 ${radius}km 안에 조건에 맞는 직매장이 없습니다. 거리 범위를 넓혀 보세요.`
+    : `${esc(place)}에 조건에 맞는 직매장이 없습니다.`);
 
   // 씨앗·묘목
   const seed = $("#seedCard");
-  const nurs = D.nurseries.items.filter((x) => !sido || x.sido === sido);
-  const ct = sido ? firstContact(sido, sgg) : null;
+  const nurs = arrange(D.nurseries.items.filter((x) => !sido || x.sido === sido)
+    .map((x) => ({ ...x, d: dist(x.lat != null ? [x.lat, x.lng] : pt(x.sido, x.sigungu)) })), sb, R, { name: (x) => x.name });
+  const near1 = R ? nearestContacts(R.p, 1)[0] : null;
+  const ct = sido ? firstContact(sido, sgg) : near1;
   const what = c.seed_type === "tree" ? "묘목" : "씨앗·모종";
   seed.innerHTML = `<h3>${what} 구하기 <small>${esc(place)}</small></h3>
     <p class="meta">${c.seed_type === "tree"
       ? `${esc(c.name)}${josa(c.name, "은", "는")} 묘목으로 심습니다. 품종 추천과 묘목 구입처는 지역 농업기술센터에 문의하는 것이 가장 정확합니다.`
       : `${esc(c.name)} 씨앗·모종은 가까운 종묘상이나 농협 농자재센터에서 구할 수 있습니다. 지역 품종과 구입처는 농업기술센터에 문의하세요.`}</p>
-    ${ct ? `<p>문의: ${contactLine(ct)}</p>` : '<p class="meta">시·도를 고르면 그 지역 문의처가 나옵니다.</p>'}
-    <h3 style="margin-top:14px">정원식물·묘목 생산 업체 <small>${fmt(nurs.length)}곳</small></h3>
+    ${ct ? `<p>${sido ? "문의" : "가장 가까운 문의처"}: ${contactLine(ct)}${ct.d != null ? kmText(ct.d) : ""}</p>` : '<p class="meta">시·도를 고르거나 위치를 허용하면 가까운 문의처가 나옵니다.</p>'}
+    <h3 style="margin-top:14px">정원식물·묘목 생산 업체 <small>${fmt(nurs.length)}곳 · ${esc(sb === "near" ? by : SORTS.name)}</small></h3>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.nurseries.meta, " · 정원·조경용 식물 위주")}`;
-  pager(seed, nurs, (x) => `<li><b>${esc(x.name)}</b> ${home(x.homepage)}
+  pager(seed, nurs, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${home(x.homepage)}
       <div class="meta">${esc(x.addr)}${x.products ? " · 대표 상품: " + esc(x.products) : ""}</div></li>`,
-    `${esc(place)}에 등록된 업체가 없습니다.`);
+    radius && R ? `${radius}km 안에 등록된 업체가 없습니다.` : `${esc(place)}에 등록된 업체가 없습니다.`);
 
-  // 문의처
+  // 문의처: 지역을 골랐으면 그 지역, 아니면 내 위치에서 가까운 순
   const cc = $("#contactCard");
-  const list = sido ? contactsFor(sido, sgg) : [];
-  const upper = sido && sgg ? (D.contacts.by_region[sido] || []) : [];
-  cc.innerHTML = `<h3>지역 문의처 <small>${esc(place)}</small></h3>
-    <ul class="list"></ul><button class="more"></button>${sourceNote(D.contacts.meta)}`;
-  pager(cc, [...list, ...upper.filter((x) => !list.includes(x))], (x) => `<li><b>${esc(x.name)}</b> ${tel(x.tel)} ${home(x.homepage)}
+  let list;
+  if (sido) {
+    const own = contactsFor(sido, sgg);
+    const upper = sgg ? (D.contacts.by_region[sido] || []) : [];
+    list = [...own, ...upper.filter((x) => !own.includes(x))];
+  } else list = R ? nearestContacts(R.p) : [];
+  if (telOnly) list = list.filter((x) => x.tel);
+  if (R && radius && !sido) list = list.filter((x) => x.d != null && x.d <= radius);
+  cc.innerHTML = `<h3>지역 문의처 <small>${esc(place)}${!sido && R ? ` · ${esc(R.label)}에서 가까운 순` : ""}</small></h3>
+    <ul class="list"></ul><button class="more"></button>${sourceNote(D.contacts.meta, " · 거리는 시·군·구 중심까지")}`;
+  pager(cc, list, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)} ${home(x.homepage)}
       <div class="meta">${esc(x.type)}${x.tel ? "" : " · 전화번호는 홈페이지에서 확인"}</div></li>`,
-    sido ? "이 지역 문의처 정보가 없습니다." : "위에서 시·도를 고르면 그 지역 농업기술센터가 나옵니다.");
+    sido || R ? "조건에 맞는 문의처가 없습니다." : "위에서 시·도를 고르거나 위치를 허용하면 가까운 농업기술센터가 나옵니다.");
+}
+
+// 시·군·구 단위 농업기술센터를 가까운 순으로 (도 농업기술원은 위치가 도 전체라 거리 없이 뒤에)
+function nearestContacts(p, n) {
+  const rows = [];
+  Object.entries(D.contacts.by_region).forEach(([k, v]) => {
+    const [ks, kg] = k.split(" ");
+    const c = kg || ks === "세종" ? pt(ks, kg) : null;
+    v.forEach((x) => rows.push({ ...x, d: c ? distKm(p, c) : null }));
+  });
+  rows.sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
+  if (n) return rows.filter((x) => x.d != null && (x.tel || n > 1)).slice(0, n);
+  return rows;
 }
 
 function fillCropSelect() {
@@ -255,7 +379,7 @@ function show(key) {
   $("#cropSel").value = current ? current.key : "";
   $("#pick").hidden = !!current;
   $("#detail").hidden = !current;
-  if (current) { renderDetail(); window.scrollTo({ top: 0 }); }
+  if (current) { renderDetail(); window.scrollTo({ top: 0 }); askLocation(); }
 }
 
 function readHash() {
@@ -264,6 +388,9 @@ function readHash() {
   $("#sido").value = SIDO[sido] && REG[sido] ? sido : "";
   fillSigungu();
   $("#sigungu").value = $("#sido").value && REG[sido].has(sgg) ? sgg : "";
+  sortBy = SORTS[p.get("sort")] ? p.get("sort") : "near";
+  radius = [10, 30, 50, 100].includes(+p.get("km")) ? +p.get("km") : 0;
+  telOnly = p.get("tel") === "1";
   show(p.get("crop") || "");
 }
 function writeHash(push = false) {
@@ -271,6 +398,9 @@ function writeHash(push = false) {
   if (current) p.set("crop", current.key);
   if ($("#sido").value) p.set("sido", $("#sido").value);
   if ($("#sigungu").value) p.set("sgg", $("#sigungu").value);
+  if (sortBy !== "near") p.set("sort", sortBy);
+  if (radius) p.set("km", radius);
+  if (telOnly) p.set("tel", "1");
   const url = "#" + p.toString();
   if (push && url !== location.hash) history.pushState({ inPage: true }, "", url);
   else history.replaceState(history.state, "", url);
@@ -307,6 +437,7 @@ function fillSigungu() {
     cat = "전체";
     $("#cats").querySelectorAll(".chip").forEach((b) => b.classList.toggle("active", b.textContent === cat));
     $("#sido").value = "";
+    sortBy = "near"; radius = 0; telOnly = false;
     fillSigungu();
     show("");
     renderGrid();
@@ -321,6 +452,10 @@ function fillSigungu() {
   };
   $("#sido").onchange = () => { fillSigungu(); renderDetail(); writeHash(); };
   $("#sigungu").onchange = () => { renderDetail(); writeHash(); };
+  $("#sortSel").onchange = (e) => { sortBy = e.target.value; renderDetail(); writeHash(); };
+  $("#kmSel").onchange = (e) => { radius = +e.target.value; renderDetail(); writeHash(); };
+  $("#telOnly").onchange = (e) => { telOnly = e.target.checked; renderDetail(); writeHash(); };
+  $("#locBtn").onclick = () => askLocation(true);
   renderGrid();
   readHash();
   window.addEventListener("popstate", readHash);

@@ -225,3 +225,59 @@ def merge_stores(mafra_rows, at_rows):
         out[key] = {"type": "직매장", "name": r.get("매장명", "").strip(), "addr": r.get("주소", ""),
                     "tel": "", "hours": "", "sido": sido, "sigungu": sigungu}
     return [v for v in out.values() if v["sido"]]
+
+
+# ── 거리 계산용 위치 (행정동 경계 중심점) ─────────────────────────────
+
+def adm_region(sidonm, sggnm):
+    """행정동 경계 자료의 시도·시군구 이름 → 이 사이트의 지역 키 ("수원시권선구" → "수원시")"""
+    sgg = re.sub(r"^(.+?시).+구$", r"\1", (sggnm or "").strip())
+    return split_region(f"{sidonm} {sgg}")
+
+
+def dong_base(name):
+    """"양재1동" → "양재동", "종로1.2.3.4가동" → "종로동", "종로2가" → "종로동" (번호를 뗀 이름으로 맞춘다)"""
+    n = (name or "").strip()
+    n = re.sub(r"[\d.·,]+가?(?=동$)", "", n)
+    n = re.sub(r"\d+가$", "동", n)
+    return n
+
+
+def ring_centroid(ring):
+    """다각형 바깥 고리([[lng, lat], ...])의 무게중심과 넓이 → (lat, lng, area)"""
+    a = cx = cy = 0.0
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+        cross = x0 * y1 - x1 * y0
+        a += cross
+        cx += (x0 + x1) * cross
+        cy += (y0 + y1) * cross
+    if abs(a) < 1e-15:
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        return (sum(ys) / len(ys), sum(xs) / len(xs), 0.0)
+    return (cy / (3 * a), cx / (3 * a), abs(a) / 2)
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    from math import asin, cos, radians, sin, sqrt
+    p1, p2 = radians(lat1), radians(lat2)
+    h = sin((p2 - p1) / 2) ** 2 + cos(p1) * cos(p2) * sin(radians(lng2 - lng1) / 2) ** 2
+    return 2 * 6371.0 * asin(sqrt(h))
+
+
+def locate(addr, geo):
+    """주소 → (lat, lng, 정확도). 읍·면·동을 찾으면 그 중심("dong"), 못 찾으면 시·군·구 중심("sgg"), 둘 다 없으면 None"""
+    sido, sgg = split_region(addr)
+    if not sido:
+        return None
+    key = f"{sido} {sgg}".strip()
+    dongs = geo["dong"].get(key, {})
+    tokens = re.split(r"[\s(),]+", addr)
+    for tok in tokens[1:]:
+        if re.fullmatch(r"[가-힣][가-힣\d.·]*[읍면동가]", tok) and tok != sgg:
+            hit = dongs.get(dong_base(tok)) or dongs.get(tok)
+            if hit:
+                return (hit[0], hit[1], "dong")
+    if key in geo["sgg"]:
+        lat, lng = geo["sgg"][key]
+        return (lat, lng, "sgg")
+    return None

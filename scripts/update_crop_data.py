@@ -2,6 +2,7 @@
 
   python3 scripts/update_crop_data.py data/crops            GAP 인증 현황 갱신 (농림축산식품 공공데이터 포털 CSV)
   python3 scripts/update_crop_data.py data/crops --static   문의처·직매장·씨앗·묘목 업체 갱신 (키 필요 없음)
+  python3 scripts/update_crop_data.py data/crops --geo      지금 파일의 직매장·업체에 좌표만 다시 붙임
 
 실패하면 기존 파일을 그대로 두고 0이 아닌 코드로 끝낸다.
 """
@@ -16,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(__file__))
-from crop_lib import (extract_phone, load_csv_rows, merge_stores, parse_rda_centers,  # noqa: E402
-                      safe_url, split_region, summarize_gap)  # noqa: E402
+from crop_lib import (extract_phone, load_csv_rows, locate, merge_stores,  # noqa: E402
+                      parse_rda_centers, safe_url, split_region, summarize_gap)  # noqa: E402
 from sources import SOURCES  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
@@ -125,6 +126,31 @@ def build_nurseries():
     return {"meta": meta(nm), "items": items}
 
 
+GEO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geo_dong.json")
+
+
+def load_geo():
+    with open(GEO_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def add_coords(obj, geo):
+    """직매장(by_region)·업체(items) 주소에 좌표를 붙인다. 읍·면·동을 못 찾아 시·군·구 중심이면 approx=True.
+    좌표를 붙인 개수를 돌려준다."""
+    rows = obj["items"] if "items" in obj else [r for v in obj["by_region"].values() for r in v]
+    n = 0
+    for r in rows:
+        for k in ("lat", "lng", "approx"):
+            r.pop(k, None)
+        hit = locate(r.get("addr", ""), geo)
+        if hit:
+            r["lat"], r["lng"] = hit[0], hit[1]
+            if hit[2] != "dong":
+                r["approx"] = True
+            n += 1
+    return n
+
+
 def _phone_count(obj):
     return sum(1 for rows in obj["by_region"].values() for r in rows if r.get("tel"))
 
@@ -156,12 +182,28 @@ def fill_missing_phones(old_path, new):
 
 def run_static(out_dir):
     results = {"contacts.json": build_contacts(), "stores.json": build_stores(), "nurseries.json": build_nurseries()}
+    geo = load_geo()
+    for name in ("stores.json", "nurseries.json"):
+        add_coords(results[name], geo)
     n = fill_missing_phones(os.path.join(out_dir, "contacts.json"), results["contacts.json"])
     print(f"전화번호를 못 읽은 기관 {n}곳은 기존 번호 유지")
     for name in ("contacts.json", "stores.json"):
         check_not_worse(os.path.join(out_dir, name), results[name])
     for name, obj in results.items():  # 전부 성공한 뒤에만 쓴다
         print(name, "저장" if write_json(os.path.join(out_dir, name), obj) else "변경 없음")
+
+
+def run_geo(out_dir):
+    geo = load_geo()
+    for name in ("stores.json", "nurseries.json"):
+        path = os.path.join(out_dir, name)
+        with open(path, encoding="utf-8") as f:
+            obj = json.load(f)
+        rows = obj["items"] if "items" in obj else [r for v in obj["by_region"].values() for r in v]
+        n = add_coords(obj, geo)
+        exact = sum(1 for r in rows if "lat" in r and not r.get("approx"))
+        print(f"{name}: {len(rows)}곳 중 좌표 {n}곳 (읍·면·동 {exact}, 시·군·구 중심 {n - exact})")
+        write_json(path, obj)
 
 
 def main(argv):
@@ -173,6 +215,9 @@ def main(argv):
     try:
         if "--static" in argv:
             run_static(out_dir)
+            return 0
+        if "--geo" in argv:
+            run_geo(out_dir)
             return 0
         return run_gap(out_dir)
     except Exception as e:  # noqa: BLE001

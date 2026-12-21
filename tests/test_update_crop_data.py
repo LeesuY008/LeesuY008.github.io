@@ -10,7 +10,24 @@ PAGE = '''<a href="javascript:filedownload('2018', 'file', '9');" title="첨부�
 <a href="javascript:filedownload('2018', 'file', '10');" title="첨부파일다운로드">GAP 인증농가 현황_20260914.csv</a>'''
 
 
+GEO = {"sgg": {"서울 서초구": [37.47, 127.03]}, "dong": {"서울 서초구": {"양재동": [37.47, 127.04]}}}
+
+
 class T(unittest.TestCase):
+    def test_add_coords_to_stores_and_items(self):
+        stores = {"by_region": {"서울 서초구": [{"name": "a", "addr": "서울특별시 서초구 양재동 1"},
+                                              {"name": "b", "addr": "서울특별시 서초구 반포대로 1"}],
+                                "부산 해운대구": [{"name": "c", "addr": "부산광역시 해운대구 어딘가"}]}}
+        n = u.add_coords(stores, GEO)
+        a, b = stores["by_region"]["서울 서초구"]
+        self.assertEqual((a["lat"], a["lng"], a.get("approx")), (37.47, 127.04, None))
+        self.assertEqual((b["lat"], b["lng"], b["approx"]), (37.47, 127.03, True))
+        self.assertNotIn("lat", stores["by_region"]["부산 해운대구"][0])
+        self.assertEqual(n, 2)
+        items = {"items": [{"name": "d", "addr": "서울특별시 서초구 양재동 2"}]}
+        self.assertEqual(u.add_coords(items, GEO), 1)
+        self.assertEqual(items["items"][0]["lat"], 37.47)
+
     def test_latest_mafra_file(self):
         self.assertEqual(u.latest_mafra_file(PAGE), ("10", "2026-09-14"))
 
