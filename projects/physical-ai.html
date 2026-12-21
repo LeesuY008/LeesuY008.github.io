@@ -266,11 +266,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=5';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=5';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=6';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=6';
 
-const PHYS = await fetch('physical-ai/physics.json?v=5').then((r) => r.json());
-const SPEC = await fetch('physical-ai/robot_spec.json?v=5').then((r) => r.json());
+const PHYS = await fetch('physical-ai/physics.json?v=6').then((r) => r.json());
+const SPEC = await fetch('physical-ai/robot_spec.json?v=6').then((r) => r.json());
 const FALL_T = PHYS.fall_open, PUSH_T = PHYS.push[0], FPS = PHYS.fps;
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -516,7 +516,7 @@ function tintBody(r) {
 }
 const L = {};
 
-new GLTFLoader().load('physical-ai/walk3d.glb?v=5', (g) => {
+new GLTFLoader().load('physical-ai/walk3d.glb?v=6', (g) => {
   const root = g.scene;
   root.traverse((o) => {
     if (!o.isMesh) return;
