@@ -27,6 +27,7 @@ OLD = {
     "인천 서구": ["인천 서해구", "인천 검단구"], "인천 중구": ["인천 제물포구", "인천 영종구"],
     "경기 여주군": ["경기 여주시"], "경남 마산시": ["경남 창원시"], "경남 진해시": ["경남 창원시"],
     "제주 남제주군": ["제주 서귀포시"], "제주 북제주군": ["제주 제주시"], "충남 당진군": ["충남 당진시"],
+    "인천 남구": ["인천 미추홀구"], "인천 동구": ["인천 제물포구"], "경북 상주군": ["경북 상주시"],
     "충남 연기군": ["세종"], "충남 세종시": ["세종"], "충북 청원군": ["충북 청주시"],
 }
 
@@ -77,7 +78,7 @@ def main(argv):
     with open(os.path.join(ROOT, "data", "crops", "geo.json"), "w", encoding="utf-8") as f:
         json.dump(page, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(ROOT, "scripts", "geo_dong.json"), "w", encoding="utf-8") as f:
-        json.dump({"version": VERSION, "sgg": sgg, "dong": dong},
+        json.dump({"version": VERSION, "sido": page["sido"], "sgg": sgg, "dong": dong},
                   f, ensure_ascii=False, separators=(",", ":"))
     print(f"시도 {len(page['sido'])} · 시군구 {len(sgg)} · 읍면동 {sum(len(v) for v in dong_acc.values())}")
 

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>농산물 판매처 찾기</title>
-<meta name="description" content="작물별 사진, GAP 인증 산지, 직매장, 씨앗·묘목, 지역 농업기술센터 연락처">
+<title>농산물 살래요 · 팔래요</title>
+<meta name="description" content="작물별로 가까운 구매처(직매장·산지·씨앗·묘목)와 판매처(농협·공판장·도매시장)를 찾아 줍니다">
 <style>
   :root {
     --bg: #f4f6f2; --card: #fff; --text: #1c211c; --muted: #66706a; --line: #e2e7e0;
@@ -57,6 +57,13 @@
   .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 14px; }
   .filters label { display: inline-flex; gap: 6px; align-items: center; }
   .filters select { padding: 7px 10px; font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
+  .tabs button { border: 2px solid var(--line); background: var(--card); color: var(--text); border-radius: 14px; padding: 12px; font: inherit;
+    font-size: 17px; font-weight: 700; cursor: pointer; text-align: left; }
+  .tabs button small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .tabs button[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .steps { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+  .steps li { margin-bottom: 4px; }
   .dist { display: inline-block; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 8px; margin-left: 4px; white-space: nowrap; }
   .topnav { display: flex; gap: 8px; margin-bottom: 14px; }
   .topnav button, .topnav a { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card);
@@ -74,9 +81,15 @@
     <button type="button" id="navBack">← 뒤로가기</button>
     <button type="button" id="navHome">⌂ 첫 페이지</button>
   </nav>
-  <h1>농산물 판매처 찾기</h1>
-  <p class="sub">작물을 고르면 사진과 주산지, GAP 인증 산지, 로컬푸드 직매장, 씨앗·묘목 업체, 지역 농업기술센터 연락처를 <b>내 위치에서 가까운 순</b>으로 보여줍니다.
+  <h1>농산물 살래요 · 팔래요</h1>
+  <div class="tabs" role="tablist" aria-label="살래요 팔래요">
+    <button type="button" role="tab" data-mode="buy" aria-selected="true">🛒 살래요<small>농산물·씨앗·묘목 사러 갈 곳</small></button>
+    <button type="button" role="tab" data-mode="sell" aria-selected="false">🌾 팔래요<small>직접 키운 농산물 내다 팔 곳</small></button>
+  </div>
+  <p class="sub" id="subBuy">작물을 고르면 사진과 주산지, GAP 인증 산지, 로컬푸드 직매장, 씨앗·묘목 업체, 지역 농업기술센터 연락처를 <b>내 위치에서 가까운 순</b>으로 보여줍니다.
     개별 농가 연락처는 공개 자료에 없어서 <b>지역 문의처</b>로 연결합니다.</p>
+  <p class="sub" id="subSell" hidden>작물을 고르면 직접 키운 농산물을 내다 팔 수 있는 <b>농협</b>, 산지 공판장, 도매시장, 로컬푸드 직매장(출하 농가 등록)을
+    <b>내 위치에서 가까운 순</b>으로 보여줍니다.</p>
 
   <div class="card">
     <div class="controls">
@@ -102,13 +115,20 @@
           <option value="50">50km 이내</option><option value="100">100km 이내</option></select></label>
         <label><input type="checkbox" id="telOnly"> 전화번호 있는 곳만</label>
       </div>
-      <p class="meta" style="margin:8px 0 0">판매량·구매량은 매장별로 공개된 자료가 없습니다. 대신 이 작물의 <b>지역별 생산계획량·재배면적·인증 농가 수</b>(GAP)로 정렬할 수 있고,
+      <p class="meta" style="margin:8px 0 0" id="noteSell" hidden>공판장은 2019년 거래실적, 도매시장은 부지 규모로 "거래·규모 큰 순" 정렬을 합니다.
+        거리는 직선거리이고, 주소가 없는 도매시장은 시·군·구 중심 기준이라 대략적인 거리입니다.</p>
+      <p class="meta" style="margin:8px 0 0" id="noteBuy">판매량·구매량은 매장별로 공개된 자료가 없습니다. 대신 이 작물의 <b>지역별 생산계획량·재배면적·인증 농가 수</b>(GAP)로 정렬할 수 있고,
         직매장은 그 지역에서 이 작물을 많이 생산할수록 위로 올라옵니다. 거리는 직선거리이고 읍·면·동 중심 기준이라 실제와 몇 km 다를 수 있습니다.</p>
       <p class="src" id="geoSrc"></p>
     </div>
     <div class="card" id="gapCard"></div>
     <div class="card" id="storeCard"></div>
     <div class="card" id="seedCard"></div>
+    <div class="card" id="sellGuide" hidden></div>
+    <div class="card" id="nhCard" hidden></div>
+    <div class="card" id="auctionCard" hidden></div>
+    <div class="card" id="marketCard" hidden></div>
+    <div class="card" id="directCard" hidden></div>
     <div class="card" id="contactCard"></div>
   </div>
   <p class="src" id="loadErr" hidden>데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.</p>
@@ -131,8 +151,21 @@ const byName = (a, b) => a.name.localeCompare(b.name, "ko");
 let D = {}, cat = "전체", current = null;
 // 내 위치: 이 브라우저 안에서 거리 계산에만 쓰고 어디로도 보내지 않는다
 let here = null, locState = "idle";
-let sortBy = "near", radius = 0, telOnly = false;
-const SORTS = { near: "가까운 순", plan: "생산량 많은 순", area: "재배면적 넓은 순", certs: "인증 농가 많은 순", name: "가나다순" };
+let sortBy = "near", radius = 0, telOnly = false, mode = "buy", mainOnly = false;
+const SORTS_BUY = { near: "가까운 순", plan: "생산량 많은 순", area: "재배면적 넓은 순", certs: "인증 농가 많은 순", name: "가나다순" };
+const SORTS_SELL = { near: "가까운 순", trade: "거래·규모 큰 순", name: "가나다순" };
+let SORTS = SORTS_BUY;
+const BUY_CARDS = ["#gapCard", "#storeCard", "#seedCard"], SELL_CARDS = ["#sellGuide", "#nhCard", "#auctionCard", "#marketCard", "#directCard"];
+function setMode(m) {
+  mode = m === "sell" ? "sell" : "buy";
+  SORTS = mode === "sell" ? SORTS_SELL : SORTS_BUY;
+  if (!SORTS[sortBy]) sortBy = "near";
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
+  BUY_CARDS.forEach((id) => ($(id).hidden = mode !== "buy"));
+  SELL_CARDS.forEach((id) => ($(id).hidden = mode !== "sell"));
+  $("#subBuy").hidden = $("#noteBuy").hidden = mode !== "buy";
+  $("#subSell").hidden = $("#noteSell").hidden = mode !== "sell";
+}
 try { here = JSON.parse(sessionStorage.getItem("crops.here")) || null; if (here) locState = "ok"; } catch (e) { here = null; }
 
 function distKm(a, b) {
@@ -188,7 +221,7 @@ function renderLoc() {
   $("#locBtn").hidden = locState === "asking";
   $("#sortSel").innerHTML = Object.entries(SORTS).map(([k, v]) =>
     `<option value="${k}"${k === sortBy ? " selected" : ""}${k === "near" && !R ? " disabled" : ""}>${v}${k === "near" && !R ? " (위치 필요)" : ""}</option>`).join("");
-  if (!R && sortBy === "near") $("#sortSel").value = "plan";
+  if (!R && sortBy === "near") $("#sortSel").value = Object.keys(SORTS)[1];
   $("#kmSel").value = String(radius);
   $("#kmSel").disabled = !R;
   $("#telOnly").checked = telOnly;
@@ -217,7 +250,7 @@ function contactLine(x) {
 }
 
 async function load() {
-  const names = ["crops", "gap", "stores", "contacts", "nurseries", "geo"];
+  const names = ["crops", "gap", "stores", "contacts", "nurseries", "geo", "sell"];
   const res = await Promise.all(names.map((n) => fetch(`../data/crops/${n}.json`).then((r) => {
     if (!r.ok) throw new Error(n); return r.json(); })));
   names.forEach((n, i) => (D[n] = res[i]));
@@ -274,7 +307,7 @@ function renderDetail() {
 
   renderLoc();
   const R = ref();
-  const sb = sortBy === "near" && !R ? "plan" : sortBy;
+  const sb = sortBy === "near" && !R ? Object.keys(SORTS)[1] : sortBy;
   const by = `${SORTS[sb]}${sb === "near" ? ` (${R.label} 기준)` : ""}`;
   const dist = (p) => (R && p ? distKm(R.p, p) : null);
   const inPlace = (x) => (!sido || x.sido === sido) && (!sgg || x.sigungu === sgg);
@@ -282,6 +315,9 @@ function renderDetail() {
   const prod = {};
   gapAll.forEach((r) => (prod[`${r.sido} ${r.sigungu}`.trim()] = r));
 
+  const at = (x) => (x.lat != null ? [x.lat, x.lng] : x.sido ? pt(x.sido, x.sigungu) : null);
+  if (mode === "sell") renderSell({ c, sido, sgg, place, R, sb, by, dist, inPlace, at, prod });
+  else {
   // GAP 인증 산지
   const gap = arrange(gapAll.filter(inPlace).map((r) => ({ ...r, d: dist(pt(r.sido, r.sigungu)) })), sb, R,
     { plan: (x) => x.plan_t, area: (x) => x.area_m2, certs: (x) => x.certs, name: (x) => `${x.sido} ${x.sigungu}` });
@@ -338,6 +374,7 @@ function renderDetail() {
       <div class="meta">${esc(x.addr)}${x.products ? " · 대표 상품: " + esc(x.products) : ""}</div></li>`,
     radius && R ? `${radius}km 안에 등록된 업체가 없습니다.` : `${esc(place)}에 등록된 업체가 없습니다.`);
 
+  }
   // 문의처: 지역을 골랐으면 그 지역, 아니면 내 위치에서 가까운 순
   const cc = $("#contactCard");
   let list;
@@ -355,6 +392,74 @@ function renderDetail() {
     sido || R ? "조건에 맞는 문의처가 없습니다." : "위에서 시·도를 고르거나 위치를 허용하면 가까운 농업기술센터가 나옵니다.");
 }
 
+// 팔래요: 농협 → 공판장 → 도매시장 → 직매장(출하 등록)
+function renderSell({ c, place, R, sb, by, dist, inPlace, at, prod }) {
+  const near = (list) => list.map((x) => ({ ...x, d: dist(at(x)) }));
+  const tops = (D.gap.by_crop[c.key] || []).slice().sort((a, b) => b.plan_t - a.plan_t).slice(0, 3)
+    .map((r) => `${SIDO[r.sido]} ${r.sigungu}`.trim());
+  $("#sellGuide").innerHTML = `<h3>직접 키운 ${esc(c.name)}, 어디에 팔까?</h3>
+    <ol class="steps">
+      <li><b>가까운 농협</b>이 가장 흔한 길입니다. 조합원이면 농협이 모아서 공판장·도매시장으로 보내 주거나(계통출하) 수매합니다.
+        조합원 가입과 출하 조건은 농협마다 다르니 아래 전화번호로 먼저 물어보세요.</li>
+      <li><b>공판장·도매시장</b>에 직접 내면 경매로 값이 정해집니다. 출하자 등록이 필요하고 운송비·위탁 수수료가 듭니다.</li>
+      <li><b>로컬푸드 직매장</b>은 보통 그 지역 농가가 출하 회원으로 등록하고 안전성 교육과 잔류농약 검사를 거친 뒤, 값을 직접 매겨 진열합니다.</li>
+      <li>어디부터 해야 할지 모르겠으면 <b>농업기술센터</b>(맨 아래)에 물어보세요. 작목반이나 공동 출하도 안내해 줍니다.</li>
+    </ol>
+    ${tops.length ? `<p class="meta">${esc(c.name)} GAP 생산계획이 많은 곳: ${tops.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</p>` : ""}`;
+
+  // 농협
+  let nh = near(D.sell.nh.filter(inPlace));
+  if (mainOnly) nh = nh.filter((x) => !x.branch);
+  if (telOnly) nh = nh.filter((x) => x.tel);
+  nh = arrange(nh, sb === "trade" ? "near" : sb, R, { name: (x) => x.name });
+  const n = $("#nhCard");
+  n.innerHTML = `<h3>가까운 농협 <small>${esc(place)} · ${fmt(nh.length)}곳 · ${esc(sb === "trade" ? SORTS.near : by)}</small></h3>
+    <p class="meta">출하·수매·조합원 가입 문의. 본점(○○농협)이 경제사업(출하·수매)을 맡는 경우가 많습니다.</p>
+    <label class="meta"><input type="checkbox" id="mainOnly"${mainOnly ? " checked" : ""}> 지점 빼고 본점만</label>
+    <ul class="list"></ul><button class="more"></button>${sourceNote(D.sell.meta, "")}`;
+  $("#mainOnly").onchange = (e) => { mainOnly = e.target.checked; renderDetail(); };
+  pager(n, nh, (x) => `<li><b>${esc(x.name)}</b>${x.branch ? ' <span class="tag">지점</span>' : ""}${kmText(x.d)} ${tel(x.tel)}
+      <div class="meta">${esc(x.addr)}${x.approx ? " · 위치는 시·군·구 중심(대략)" : ""}</div></li>`,
+    radius && R ? `${radius}km 안에 조건에 맞는 농협이 없습니다. 거리 범위를 넓혀 보세요.` : `${esc(place)}에 조건에 맞는 농협이 없습니다.`);
+
+  // 공판장
+  const au = arrange(near(D.sell.auctions.filter(inPlace)), sb, R,
+    { trade: (x) => x.sales_m, name: (x) => x.name });
+  const a = $("#auctionCard");
+  a.innerHTML = `<h3>산지 공판장 <small>${esc(place)} · ${fmt(au.length)}곳 · ${esc(by)}</small></h3>
+    <p class="meta">농협·산림조합이 운영하는 산지 경매장입니다. 임산(밤·대추·버섯 등)은 산림조합 공판장이 맡습니다.</p>
+    <ul class="list"></ul><button class="more"></button>${sourceNote({ sources: [D.sell.meta.sources[1]], updated: D.sell.meta.updated }, " · 전화번호가 없는 자료라 운영 농협·조합에 문의하세요")}`;
+  pager(a, au, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.cat)}</span>${kmText(x.d)}
+      <div class="meta">${esc(x.addr)}${x.sales_m ? ` · 2019년 거래 ${fmt(Math.round(x.sales_m / 10) / 10)}억 원` : ""}${x.opened ? ` · ${esc(x.opened)}년 개장` : ""}</div></li>`,
+    radius && R ? `${radius}km 안에 공판장이 없습니다.` : `${esc(place)}에 등록된 공판장이 없습니다.`);
+
+  // 도매시장
+  const mk = arrange(near(D.sell.markets.filter(inPlace)), sb, R, { trade: (x) => x.site_m2, name: (x) => x.name });
+  const m = $("#marketCard");
+  m.innerHTML = `<h3>도매시장 <small>${esc(place)} · ${fmt(mk.length)}곳 · ${esc(by)}</small></h3>
+    <p class="meta">도매시장법인(경매)이나 시장도매인에게 위탁해서 팝니다. 출하 전에 시장 홈페이지나 법인에 출하 방법을 확인하세요.</p>
+    <ul class="list"></ul><button class="more"></button>${sourceNote({ sources: [D.sell.meta.sources[2]], updated: D.sell.meta.updated }, " · 위치는 이름의 지명 기준(대략)")}`;
+  pager(m, mk, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.kind)}</span>${kmText(x.d)} ${home(x.homepage)}
+      <div class="meta">${x.sido ? esc(SIDO[x.sido]) + (x.sigungu ? " " + esc(x.sigungu) : "") : ""}${x.site_m2 ? ` · 부지 ${ha(x.site_m2)}` : ""}${x.firms ? ` · 도매법인 ${x.firms}곳` : ""}${x.opened ? ` · ${esc(x.opened)} 개장` : ""}</div></li>`,
+    radius && R ? `${radius}km 안에 도매시장이 없습니다.` : `${esc(place)}에 등록된 도매시장이 없습니다.`);
+
+  // 직매장 (출하처)
+  let st = [];
+  Object.entries(D.stores.by_region).forEach(([k, v]) => {
+    const [ks, kg] = k.split(" ");
+    st = st.concat(v.map((x) => ({ ...x, sido: ks, sigungu: kg || "" })));
+  });
+  st = st.filter(inPlace);
+  if (telOnly) st = st.filter((x) => x.tel);
+  st = arrange(near(st), sb === "trade" ? "near" : sb, R, { name: (x) => x.name });
+  const dc = $("#directCard");
+  dc.innerHTML = `<h3>로컬푸드 직매장에 내기 <small>${esc(place)} · ${fmt(st.length)}곳 · ${esc(sb === "trade" ? SORTS.near : by)}</small></h3>
+    <p class="meta">보통 매장이 있는 시·군 농가만 출하 회원으로 받습니다. 등록 조건은 매장에 전화로 물어보세요.</p>
+    <ul class="list"></ul><button class="more"></button>${sourceNote(D.stores.meta, " · 전화번호는 2023년 자료라 바뀌었을 수 있습니다")}`;
+  pager(dc, st, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}
+      <div class="meta">${esc(x.addr)}</div></li>`,
+    radius && R ? `${radius}km 안에 조건에 맞는 직매장이 없습니다.` : `${esc(place)}에 조건에 맞는 직매장이 없습니다.`);
+}
 // 시·군·구 단위 농업기술센터를 가까운 순으로 (도 농업기술원은 위치가 도 전체라 거리 없이 뒤에)
 function nearestContacts(p, n) {
   const rows = [];
@@ -389,6 +494,7 @@ function readHash() {
   $("#sido").value = SIDO[sido] && REG[sido] ? sido : "";
   fillSigungu();
   $("#sigungu").value = $("#sido").value && REG[sido].has(sgg) ? sgg : "";
+  setMode(p.get("mode"));
   sortBy = SORTS[p.get("sort")] ? p.get("sort") : "near";
   radius = [10, 30, 50, 100].includes(+p.get("km")) ? +p.get("km") : 0;
   telOnly = p.get("tel") === "1";
@@ -396,6 +502,7 @@ function readHash() {
 }
 function writeHash(push = false) {
   const p = new URLSearchParams();
+  if (mode === "sell") p.set("mode", "sell");
   if (current) p.set("crop", current.key);
   if ($("#sido").value) p.set("sido", $("#sido").value);
   if ($("#sigungu").value) p.set("sgg", $("#sigungu").value);
@@ -440,7 +547,7 @@ function fillSigungu() {
     cat = "전체";
     $("#cats").querySelectorAll(".chip").forEach((b) => b.classList.toggle("active", b.textContent === cat));
     $("#sido").value = "";
-    sortBy = "near"; radius = 0; telOnly = false;
+    sortBy = "near"; radius = 0; telOnly = false; mainOnly = false;
     fillSigungu();
     show("");
     renderGrid();
@@ -459,6 +566,11 @@ function fillSigungu() {
   $("#kmSel").onchange = (e) => { radius = +e.target.value; renderDetail(); writeHash(); };
   $("#telOnly").onchange = (e) => { telOnly = e.target.checked; renderDetail(); writeHash(); };
   $("#locBtn").onclick = () => askLocation(true);
+  document.querySelector(".tabs").onclick = (e) => {
+    const b = e.target.closest("button[data-mode]");
+    if (!b || b.dataset.mode === mode) return;
+    setMode(b.dataset.mode); renderDetail(); writeHash(true);
+  };
   renderGrid();
   readHash();
   window.addEventListener("popstate", readHash);

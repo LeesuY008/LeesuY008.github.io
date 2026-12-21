@@ -2,6 +2,7 @@
 
   python3 scripts/update_crop_data.py data/crops            GAP 인증 현황 갱신 (농림축산식품 공공데이터 포털 CSV)
   python3 scripts/update_crop_data.py data/crops --static   문의처·직매장·씨앗·묘목 업체 갱신 (키 필요 없음)
+  python3 scripts/update_crop_data.py data/crops --sell     팔래요 탭 자료(농협·공판장·도매시장)만 갱신
   python3 scripts/update_crop_data.py data/crops --geo      지금 파일의 직매장·업체에 좌표만 다시 붙임
 
 실패하면 기존 파일을 그대로 두고 0이 아닌 코드로 끝낸다.
@@ -17,8 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(__file__))
-from crop_lib import (extract_phone, load_csv_rows, locate, merge_stores,  # noqa: E402
-                      parse_rda_centers, safe_url, split_region, summarize_gap)  # noqa: E402
+from crop_lib import (extract_phone, load_csv_rows, locate, market_place, merge_stores,  # noqa: E402
+                      parse_auctions, parse_markets, parse_nh, parse_rda_centers, safe_url, split_region, summarize_gap)  # noqa: E402
 from sources import SOURCES  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
@@ -151,6 +152,33 @@ def add_coords(obj, geo):
     return n
 
 
+def build_sell(geo):
+    nh_raw, nh_nm = data_go_file(SOURCES["nh"]["pk"])
+    au_raw, au_nm = data_go_file(SOURCES["auctions"]["pk"])
+    mk_raw, mk_nm = data_go_file(SOURCES["markets"]["pk"])
+    nh, auctions, markets = (parse_nh(load_csv_rows(nh_raw)), parse_auctions(load_csv_rows(au_raw)),
+                             parse_markets(load_csv_rows(mk_raw)))
+    if len(nh) < 1000 or len(auctions) < 40 or len(markets) < 25:
+        raise RuntimeError(f"팔래요 자료가 너무 적음: 농협 {len(nh)}, 공판장 {len(auctions)}, 도매시장 {len(markets)}")
+    add_coords({"items": nh}, geo)
+    add_coords({"items": auctions}, geo)
+    for m in markets:
+        hit = market_place(m["name"], geo)
+        if hit:
+            m["sido"], m["sigungu"], m["lat"], m["lng"] = hit[:4]
+            if hit[4]:
+                m["approx"] = True
+    return {"meta": meta(nh_nm, au_nm, mk_nm), "nh": nh, "auctions": auctions, "markets": markets}
+
+
+def run_sell(out_dir):
+    obj = build_sell(load_geo())
+    for k in ("nh", "auctions", "markets"):
+        n = sum(1 for x in obj[k] if "lat" in x)
+        print(f"{k}: {len(obj[k])}곳, 좌표 {n}곳 (대략 {sum(1 for x in obj[k] if x.get('approx'))})")
+    print("sell.json", "저장" if write_json(os.path.join(out_dir, "sell.json"), obj) else "변경 없음")
+
+
 def _phone_count(obj):
     return sum(1 for rows in obj["by_region"].values() for r in rows if r.get("tel"))
 
@@ -185,6 +213,7 @@ def run_static(out_dir):
     geo = load_geo()
     for name in ("stores.json", "nurseries.json"):
         add_coords(results[name], geo)
+    results["sell.json"] = build_sell(geo)
     n = fill_missing_phones(os.path.join(out_dir, "contacts.json"), results["contacts.json"])
     print(f"전화번호를 못 읽은 기관 {n}곳은 기존 번호 유지")
     for name in ("contacts.json", "stores.json"):
@@ -215,6 +244,9 @@ def main(argv):
     try:
         if "--static" in argv:
             run_static(out_dir)
+            return 0
+        if "--sell" in argv:
+            run_sell(out_dir)
             return 0
         if "--geo" in argv:
             run_geo(out_dir)

@@ -281,3 +281,83 @@ def locate(addr, geo):
         lat, lng = geo["sgg"][key]
         return (lat, lng, "sgg")
     return None
+
+
+# ── 팔래요: 농협·공판장·도매시장 ─────────────────────────────────────
+
+_METRO = ("서울", "부산", "대구", "인천", "광주", "대전", "울산")
+
+
+def market_place(name, geo):
+    """도매시장 이름 → (시도, 시군구, lat, lng, 대략인지). 주소가 없는 자료라 이름의 지명으로 찾는다.
+    광역시는 "가락동"처럼 동 이름이 있으면 그 동, 없으면 "강서" → 강서구, 그것도 없으면 시 중심."""
+    for s in _METRO:
+        if not name.startswith(s):
+            continue
+        rest = name[len(s):]
+        cands = {rest[:3]} if rest[:3].endswith("동") else set()
+        cands.add(rest[:2] + "동")
+        for key, dongs in geo["dong"].items():
+            if key.split(" ")[0] == s:
+                for c in cands:
+                    if c in dongs:
+                        return (s, key.split(" ", 1)[1], dongs[c][0], dongs[c][1], False)
+        gu = f"{s} {rest[:2]}구"
+        if gu in geo["sgg"]:
+            return (s, gu.split(" ")[1], geo["sgg"][gu][0], geo["sgg"][gu][1], True)
+        if s in geo.get("sido", {}):
+            return (s, "", geo["sido"][s][0], geo["sido"][s][1], True)
+        return None
+    best = None
+    for key, p in geo["sgg"].items():
+        if " " not in key or key.split(" ")[0] in _METRO:
+            continue
+        sgg = key.split(" ", 1)[1]
+        stem = sgg[:-1]
+        if len(stem) >= 2 and name.startswith(stem) and (not best or len(stem) > len(best[1]) - 1):
+            best = (key.split(" ")[0], sgg, p[0], p[1], True)
+    return best
+
+
+def parse_markets(rows):
+    out = []
+    for r in rows:
+        name = (r.get("시장명") or "").strip()
+        if not name or re.search(r"(?<!농)수산물도매시장|축산|한약재", name):
+            continue
+        out.append({"name": name, "kind": r.get("구분", ""), "opened": r.get("개장일", ""),
+                    "homepage": safe_url(r.get("홈페이지")), "site_m2": int(_num(r.get("부지규모(제곱미터)"))),
+                    "firms": int(_num(r.get("입주법인수")))})
+    return out
+
+
+def parse_auctions(rows):
+    out = []
+    for r in rows:
+        cat = (r.get("부류") or "").strip()
+        name = (r.get("공판장 명칭") or "").strip()
+        if not name or cat == "수산":
+            continue
+        addr = (r.get("주소") or "").strip()
+        sido = normalize_sido(r.get("소재지"))
+        if sido and not split_region(addr)[0]:
+            addr = f"{SIDO_NAMES[sido]} {addr}"
+        sido, sigungu = split_region(addr)
+        out.append({"name": name, "cat": cat, "addr": addr, "sido": sido, "sigungu": sigungu, "opened": r.get("개장년도", ""),
+                    "sales_m": int(_num(r.get("거래실적(19년도)(백만원)")))})
+    return out
+
+
+def parse_nh(rows):
+    out = []
+    for r in rows:
+        if (r.get("농축협 구분") or "").strip() != "농협":
+            continue
+        name = (r.get("농협명") or "").strip()
+        addr = (r.get("농협주소") or "").strip()
+        sido, sigungu = split_region(addr)
+        if not name or not sido:
+            continue
+        out.append({"name": name, "tel": normalize_phone(r.get("농협전화번호")), "addr": addr,
+                    "sido": sido, "sigungu": sigungu, "branch": not name.endswith("농협")})
+    return out
