@@ -104,6 +104,7 @@
       </div>
       <p class="meta" style="margin:8px 0 0">판매량·구매량은 매장별로 공개된 자료가 없습니다. 대신 이 작물의 <b>지역별 생산계획량·재배면적·인증 농가 수</b>(GAP)로 정렬할 수 있고,
         직매장은 그 지역에서 이 작물을 많이 생산할수록 위로 올라옵니다. 거리는 직선거리이고 읍·면·동 중심 기준이라 실제와 몇 km 다를 수 있습니다.</p>
+      <p class="src" id="geoSrc"></p>
     </div>
     <div class="card" id="gapCard"></div>
     <div class="card" id="storeCard"></div>
@@ -417,6 +418,8 @@ function fillSigungu() {
 (async () => {
   try { await load(); } catch (e) { $("#loadErr").hidden = false; return; }
   REG = regionOptions();
+  $("#geoSrc").innerHTML = `위치 출처: <a href="https://sgis.kostat.go.kr" target="_blank" rel="noopener">통계청 SGIS</a> 행정동 경계(공공누리 제1유형)를 가공한
+    <a href="https://github.com/vuski/admdongkor" target="_blank" rel="noopener">vuski/admdongkor</a>(CC BY 4.0)의 중심점 · ${esc(D.geo.meta.version)}`;
   $("#sido").insertAdjacentHTML("beforeend", Object.keys(SIDO).filter((s) => REG[s])
     .map((s) => `<option value="${s}">${SIDO[s]}</option>`).join(""));
   $("#cats").innerHTML = CATS.map((c) => `<button class="chip${c === cat ? " active" : ""}">${c}</button>`).join("");
