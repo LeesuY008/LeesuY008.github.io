@@ -22,22 +22,27 @@ T_END, FPS = 12.0, 30
 
 # 걸음 상태 기계: 0 = 흔들다리 들기(시간), 1 = 흔들다리 내리기(발이 닿을 때까지)
 P = dict(
-    # opt.py로 세 번 찾은 값.
-    # 1차(회수율 최대): 회수율 5% → 50%. 발을 몸 앞에 딛고, 디딤 후반 발목으로 땅을 찬다.
-    # 2차(이동 비용 최소): 3.2 → 1.0 J/(kg·m). 엉덩이 이득을 낮추고 흔들다리 무릎을 느슨하게.
-    # 3차(사람 같은 걸음, --nat): 디딤 무릎 평균 18° → 8°, 착지 무릎 18° → 7°, 흔들 무릎 최대 53° → 59°,
-    #   몸통 숙임 11° → 5°. 이동 비용은 1.2 J/(kg·m), 회수율 36%로 조금 손해를 봤다.
-    dt0=0.293,
-    swh=(0.687, -0.099), swk=(-1.3, -0.026), swa=(0.355, 0.263),
-    stk=(-0.122, -0.217), sta=(0.227, -0.298),
-    cd=(0.892, 0.515), cv=(0.298, 0.214),
-    torso=-0.077,
-    smooth=0.098,
+    # 기본 걸음: 걷기 4 km/h (opt2.py --tag w4n). 속도별·뛰기 값은 사이트 g/<id>/params.json.
+    # 찾은 순서: 회수율 5% → 50% (opt.py), 이동 비용 3.2 → 1.0, 사람 같은 걸음(무릎 펴기),
+    # 그다음 opt2.py로 목표 속도 유지 + 실제 로봇 조건(지연·모터 응답 12 ms, 잡음 10배, 밀기) + 착지 충격 2.5배 이하.
+    dt0=0.242,
+    swh=(0.71, -0.156),
+    swk=(-1.467, -0.02),
+    swa=(0.351, 0.21),
+    stk=(-0.098, -0.218),
+    sta=(0.143, -0.367),
+    cd=(0.831, 0.44),
+    cv=(0.316, 0.252),
+    torso=-0.049,
+    smooth=0.099,
     kp=dict(hip=360, knee=300, ankle=250, torso=1400),
     kd=dict(hip=36, knee=24, ankle=20, torso=140),
-    gs=dict(hip=0.451, knee=1.334, ankle=1.44, torso=1.126),   # 이득 배율
-    ksw=(0.467, 1.247),          # 흔들다리 무릎 이득 배율(들기, 내리기)
-    kst=(160.6, 240.7), po=23.5,   # 디딤 발목 이득(디딤 초반, 후반), 디딤 후반 발목 토크 더하기(N·m)
+    gs=dict(hip=0.401, knee=1.685, ankle=1.5, torso=0.984),
+    ksw=(0.465, 1.176),
+    kst=(148.808, 250.0),
+    po=38.895,
+    kstk=(0.965, 1.132),
+    vx0=0.936,
 )
 
 
@@ -156,8 +161,10 @@ class Controller:
         ks = p.get("ksw", (1.0, 1.0))[k]
         j = sw + "knee"
         tau[j] = ks * kp["knee"] * (self.tgt[j] - s[j]) - ks ** 0.5 * kd["knee"] * s["d" + j]
+        # 디딤 무릎: 상태별 이득 배율(kstk). 뛰기에서는 착지 순간 무릎을 스프링처럼 낮게 받아 충격을 줄인다
         j = st + "knee"
-        tau[j] = kp["knee"] * (self.tgt[j] - s[j]) - kd["knee"] * s["d" + j]
+        kk = p.get("kstk", (1.0, 1.0))[k]
+        tau[j] = kk * kp["knee"] * (self.tgt[j] - s[j]) - kk ** 0.5 * kd["knee"] * s["d" + j]
         j = sw + "ankle"
         tau[j] = kp["ankle"] * (self.tgt[j] - s[j]) - kd["ankle"] * s["d" + j]
         # 디딤 발목: 디딤 초반에는 느슨하게 풀어 몸이 진자처럼 발 위를 넘어가게 하고(kst[0]),
@@ -185,11 +192,13 @@ def gantry(r, t, z0, phi0):
     d.qfrc_applied[v["rooty"]] += w * (3000 * (phi0 - d.qpos[q["rooty"]]) - 300 * d.qvel[v["rooty"]])
 
 
-def run(mode="fb", seed=0, replay=None, vx=1.1, push=True, t_end=T_END, verbose=False, start=None, kick=0.0):
+def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose=False, start=None, kick=0.0):
     """mode='fb' 되먹임, mode='open' 기록된 모터 명령을 그대로 재생.
     start: 되먹임 실행이 0초에 남긴 상태(재생은 같은 자세·속도에서 출발), kick: 재생 출발 속도에 더할 차이(m/s)."""
     r = Robot(seed)
     m, d = r.m, r.d
+    if vx is None:
+        vx = P.get("vx0", 1.1)          # 출발 속도(뛰기는 빠르게 출발)
     ctrl = Controller()
     names = list(r.act)
     delay = deque(maxlen=int(round(LATENCY / DT_CTRL)) + 1)

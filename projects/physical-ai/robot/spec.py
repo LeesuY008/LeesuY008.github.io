@@ -39,13 +39,19 @@ def requirements(rec):
     return out
 
 
+LIM0 = {k: JOINT[k][1] for k in JOINT}     # 원래 토크 한계 (시험마다 여기서 다시 시작)
+
+
 def trial(args):
-    kind, val = args
+    kind, val, P = args
     s = sim
+    s.P.clear(); s.P.update(P)
     s.LATENCY, s.MOTOR_TAU = 0.001, 0.001
     noise0 = dict(q=0.0005, dq=0.01, pitch=0.003, gyro=0.01, vcom=0.02)
     s.NOISE.update(noise0)
-    lim0 = {k: JOINT[k][1] for k in JOINT}
+    lim0 = LIM0
+    for k in JOINT:
+        JOINT[k] = (JOINT[k][0], lim0[k]) + JOINT[k][2:]
     if kind == "latency":
         s.LATENCY = val
     elif kind == "motor":
@@ -76,18 +82,26 @@ def froude(req, lam):
 
 
 if __name__ == "__main__":
+    import os, sys
+    # python spec.py [매개변수.json 출력폴더]: 걸음새·속도별로 따로 만든다
+    if len(sys.argv) > 2:
+        P = json.load(open(sys.argv[1]))
+        sim.P.clear(); sim.P.update({k: tuple(v) if isinstance(v, list) else v for k, v in P.items()})
+        OUT = sys.argv[2]; os.makedirs(OUT, exist_ok=True)
+    else:
+        OUT = "."
     rec, cmds, fall, steps, s0 = sim.run("fb", seed=0)
     rec_o, _, fall_o, _, _ = sim.run("open", replay=cmds, start=s0, kick=0.01)
     _, _, fall_same, _, _ = sim.run("open", replay=cmds, start=s0)
     json.dump(dict(fb=rec, open=rec_o, fall_fb=fall, fall_open=fall_o, fall_same=fall_same, steps=steps,
-                   push=[sim.PUSH_T, sim.PUSH_F * sim.PUSH_DT], fps=sim.FPS), open("sim_out.json", "w"))
+                   push=[sim.PUSH_T, sim.PUSH_F * sim.PUSH_DT], fps=sim.FPS, params=sim.P), open(os.path.join(OUT, "sim_out.json"), "w"))
     req = requirements(rec)
     trials = ([("latency", v) for v in (0.001, 0.004, 0.01, 0.012, 0.015, 0.02)] +
               [("motor", v) for v in (0.001, 0.004, 0.01, 0.02)] +
               [("noise", v) for v in (1, 3, 10, 30)] +
               [("torque", v) for v in (1.0, 0.9, 0.8, 0.7, 0.6)])
-    with Pool(8) as p:
-        tr = p.map(trial, trials)
+    with Pool(10) as p:
+        tr = p.map(trial, [(k, v, dict(sim.P)) for k, v in trials])
     push = []
     for F in (200, 420, 500, 600, 700, 800):
         sim.PUSH_F = F
@@ -103,7 +117,9 @@ if __name__ == "__main__":
         scale={str(l): froude(req, l) for l in (0.5, 0.3)},
         scale_mass={str(l): round(MASS * l ** 3, 1) for l in (0.5, 0.3)},
     )
-    json.dump(spec, open("robot_spec.json", "w"), ensure_ascii=False)
+    v_steady = [r for r in rec if r["t"] >= 2]
+    spec["speed_steady"] = round((v_steady[-1]["com"][0] - v_steady[0]["com"][0]) / (v_steady[-1]["t"] - v_steady[0]["t"]), 2)
+    json.dump(spec, open(os.path.join(OUT, "robot_spec.json"), "w"), ensure_ascii=False)
     for k, r in req.items():
         print(k, {x: r[x] for x in r if x != "ts"})
     print("trials", tr)
