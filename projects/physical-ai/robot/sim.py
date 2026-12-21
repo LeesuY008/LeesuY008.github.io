@@ -22,18 +22,22 @@ T_END, FPS = 12.0, 30
 
 # 걸음 상태 기계: 0 = 흔들다리 들기(시간), 1 = 흔들다리 내리기(발이 닿을 때까지)
 P = dict(
-    # 에너지 회수율을 올리도록 opt.py(진화 전략)로 찾은 값. 회수율 5% → 약 50%.
-    # 바뀐 점: 걸음 주기가 길어지고(dt0 0.25 → 0.37 s), 흔들다리를 더 접어 올리고, 디딤 무릎을 약 10° 굽히고,
-    # 디딤 후반에 발목을 발바닥 쪽으로 약 16° 굽혀(sta[1]) 땅을 차고, 발 놓는 위치 되먹임(cd·cv)을 키웠다.
-    dt0=0.37,
-    swh=(0.487, -0.127), swk=(-1.507, -0.073), swa=(0.40, 0.262),
-    stk=(-0.163, -0.18), sta=(0.023, -0.278),
-    cd=(0.363, 0.862), cv=(0.148, 0.256),
-    torso=-0.169,
-    smooth=0.06,
+    # opt.py로 두 번 찾은 값.
+    # 1차(회수율 최대): 에너지 회수율 5% → 50%. 걸음 주기를 늘려 발을 몸 앞에 딛고, 디딤 후반 발목으로 땅을 찬다.
+    # 2차(이동 비용 최소, 회수율 40% 이상·디딤 무릎 굽힘 벌점): 이동 비용 3.2 → 1.0 J/(kg·m).
+    #   엉덩이 이득을 0.4배로 낮추고(gs), 흔들다리를 들 때 무릎을 느슨하게 해(ksw) 정강이가 진자처럼 스스로 펴지게 하고,
+    #   흔들다리를 덜 접고(swk −1.5 → −1.1), 목표각을 더 부드럽게(smooth 0.06 → 0.12 s) 바꿨다.
+    dt0=0.368,
+    swh=(0.689, -0.128), swk=(-1.086, -0.128), swa=(0.40, 0.188),
+    stk=(-0.265, -0.273), sta=(0.194, -0.25),
+    cd=(0.868, 0.828), cv=(0.324, 0.223),
+    torso=-0.173,
+    smooth=0.116,
     kp=dict(hip=360, knee=300, ankle=250, torso=1400),
     kd=dict(hip=36, knee=24, ankle=20, torso=140),
-    kst=(250, 237), po=20.0,     # 디딤 발목 이득(디딤 초반, 후반), 디딤 후반 발목 토크 더하기(N·m)
+    gs=dict(hip=0.399, knee=1.046, ankle=1.37, torso=1.257),   # 이득 배율
+    ksw=(0.552, 1.009),          # 흔들다리 무릎 이득 배율(들기, 내리기)
+    kst=(200, 212.3), po=21.4,   # 디딤 발목 이득(디딤 초반, 후반), 디딤 후반 발목 토크 더하기(N·m)
 )
 
 
@@ -124,7 +128,10 @@ class Controller:
         k = self.state
         dx = s["comx"] - s["ankle"][st]
         tau = {}
-        kp, kd = p["kp"], p["kd"]
+        # 이득 배율(gs): 관절을 덜 뻣뻣하게 하면 모터가 서로 버티느라 쓰는 일이 줄어든다
+        gs = p.get("gs", {})
+        kp = {j: v * gs.get(j, 1.0) for j, v in p["kp"].items()}
+        kd = {j: v * gs.get(j, 1.0) ** 0.5 for j, v in p["kd"].items()}
         # 목표 각도는 상태가 바뀔 때 계단처럼 튀지 않도록 1차 필터로 부드럽게 따라간다(시상수 p["smooth"])
         raw = {
             "swh": p["swh"][k] + p["cd"][k] * dx + p["cv"][k] * s["vcom"],
@@ -145,14 +152,18 @@ class Controller:
         dth = s["drooty"] + s["d" + sw + "hip"]
         tau[sw + "hip"] = kp["hip"] * (self.tgt["swh"] - th) - kd["hip"] * dth
         # 무릎·발목: 관절 기준
-        for j in (sw + "knee", st + "knee"):
-            tau[j] = kp["knee"] * (self.tgt[j] - s[j]) - kd["knee"] * s["d" + j]
+        # 흔들다리 무릎은 상태별 배율(ksw)로 느슨하게: 정강이가 진자처럼 저절로 펴지게 둔다
+        ks = p.get("ksw", (1.0, 1.0))[k]
+        j = sw + "knee"
+        tau[j] = ks * kp["knee"] * (self.tgt[j] - s[j]) - ks ** 0.5 * kd["knee"] * s["d" + j]
+        j = st + "knee"
+        tau[j] = kp["knee"] * (self.tgt[j] - s[j]) - kd["knee"] * s["d" + j]
         j = sw + "ankle"
         tau[j] = kp["ankle"] * (self.tgt[j] - s[j]) - kd["ankle"] * s["d" + j]
         # 디딤 발목: 디딤 초반에는 느슨하게 풀어 몸이 진자처럼 발 위를 넘어가게 하고(kst[0]),
         # 흔들다리를 내리는 동안(디딤 후반) 발끝으로 땅을 차서(po, 발바닥 굽힘 토크) 다음 걸음 에너지를 넣는다
         j = st + "ankle"
-        kst = p.get("kst", (kp["ankle"], kp["ankle"]))[k]
+        kst = p.get("kst", (p["kp"]["ankle"], p["kp"]["ankle"]))[k] * gs.get("ankle", 1.0)
         tau[j] = kst * (self.tgt[j] - s[j]) - kd["ankle"] * (kst / kp["ankle"]) ** 0.5 * s["d" + j] + (p.get("po", 0.0) if k == 1 else 0.0)
         # 몸통: 원하는 숙임을 만드는 토크를 디딤 엉덩이가 낸다 (τ_디딤 = −τ_몸통 − τ_흔들)
         t_torso = kp["torso"] * (p["torso"] - s["rooty"]) - kd["torso"] * s["drooty"]

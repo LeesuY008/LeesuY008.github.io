@@ -6,7 +6,15 @@ import sim
 from biped import JOINT
 
 BASE = copy.deepcopy(sim.P)
-BASE.update(kst=(250, 250), po=0.0)
+BASE.setdefault("kst", (250, 250)); BASE.setdefault("po", 0.0)
+BASE.setdefault("gs", dict(hip=1.0, knee=1.0, ankle=1.0, torso=1.0)); BASE.setdefault("ksw", (1.0, 1.0))
+MODE = "cot" if "--cot" in sys.argv else "rec"   # rec: 회수율 최대, cot: 이동 비용 최소(회수율 0.4 이상 유지)
+
+
+def cot(rec, M=70.0, t0=1.0):
+    r = [x for x in rec if x["t"] >= t0]
+    w = sum(max(0.0, v[3]) for x in r for v in x["joints"].values()) / 30
+    return w / (M * (r[-1]["com"][0] - r[0]["com"][0]))
 # (경로, 최소, 최대, 변화 폭)
 SPACE = [
     (("swh", 0), 0.2, 0.9, 0.06), (("swh", 1), -0.2, 0.6, 0.06),
@@ -17,16 +25,23 @@ SPACE = [
     (("cd", 0), 0.0, 1.0, 0.08), (("cd", 1), 0.0, 1.5, 0.1),
     (("cv", 0), 0.0, 0.5, 0.04), (("cv", 1), 0.0, 0.5, 0.04),
     (("kst", 0), 5, 250, 20), (("kst", 1), 5, 250, 20),
-    (("po",), -120, 20, 10), (("dt0",), 0.15, 0.4, 0.02), (("torso",), -0.25, 0.05, 0.02),
+    (("po",), -120, 40, 10),
+    (("gs", "hip"), 0.3, 1.5, 0.08), (("gs", "knee"), 0.2, 1.5, 0.08), (("gs", "ankle"), 0.3, 1.5, 0.08), (("gs", "torso"), 0.4, 1.5, 0.08),
+    (("ksw", 0), 0.05, 1.5, 0.08), (("ksw", 1), 0.05, 1.5, 0.08), (("smooth",), 0.02, 0.15, 0.01), (("dt0",), 0.15, 0.4, 0.02), (("torso",), -0.25, 0.05, 0.02),
 ]
 
 
 def get(P, path):
+    if len(path) > 1 and isinstance(path[1], str):
+        return P[path[0]].get(path[1], 1.0)
     v = P[path[0]]
     return v[path[1]] if len(path) > 1 else v
 
 
 def put(P, path, x):
+    if isinstance(path[1:] and path[1], str):
+        d = dict(P[path[0]]); d[path[1]] = x; P[path[0]] = d
+        return
     if len(path) == 1:
         P[path[0]] = x
     else:
@@ -51,10 +66,17 @@ def evaluate(P, seeds=(0, 1), t_end=8.0, push=False):
             return None
         v = (rec[-1]["com"][0] - rec[0]["com"][0]) / t_end
         sat = np.mean([abs(c[j]) >= JOINT[j[1:]][1] - 1e-6 for c in cmds[::10] for j in c])
-        if not (0.9 <= v <= 1.4) or sat > 0.02:
+        if not (0.9 <= v <= (1.6 if MODE == "cot" else 1.4)) or sat > 0.02:
             return None
-        out.append((recovery(rec), v, sat))
-    return float(min(o[0] for o in out)), float(np.mean([o[1] for o in out]))
+        knee = np.mean([-x["joints"][x["stance"] + "knee"][0] for x in rec if x["t"] >= 1 and x["stance"]])
+        # 디딤 무릎이 평균 12°보다 더 굽으면 1°마다 0.05 J/(kg·m)씩 벌점 (쪼그린 걸음 막기)
+        out.append((recovery(rec), v, sat, cot(rec) + 0.05 * max(0.0, np.degrees(knee) - 12)))
+    rec_ = float(min(o[0] for o in out)); c = float(max(o[3] for o in out))
+    if MODE == "cot":
+        if rec_ < 0.4:
+            return None
+        return -c, rec_
+    return rec_, float(np.mean([o[1] for o in out]))
 
 
 def mutate(P, rng, scale):
