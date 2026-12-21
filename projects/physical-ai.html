@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physical AI</title>
+<meta name="description" content="기록된 동작을 그대로 재생하는 로봇과 되먹임 제어 로봇의 보행을 3D로 비교하고 360도로 돌려 보기">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c1a1c;--ink:#e7f1ee;--mute:#93aaa6;--panel:rgba(14,32,35,.86);--line:#24403f;--open:#ff6f59;--fb:#5fe0bd;--push:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow:hidden}
+#g-bar{flex:0 0 auto!important;padding-bottom:8px!important}
+#stage{position:relative;flex:1}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.top{position:absolute;left:16px;top:10px;right:16px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.05;font-weight:700}
+.sub{color:var(--mute);margin:4px 0 0;max-width:46ch}
+.legend{display:flex;gap:14px;margin-top:8px;font-size:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.hint{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}
+.bar{position:absolute;left:12px;right:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;backdrop-filter:blur(6px)}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:#12262a;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--fb)}button.on{border-color:var(--fb);box-shadow:inset 0 0 0 1px var(--fb);color:var(--fb)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--fb);outline-offset:2px}
+#play{background:var(--fb);color:#04201a;border-color:transparent;font-weight:700;min-width:84px}
+.time{display:flex;align-items:center;gap:10px;flex:1 1 260px}
+.time input{flex:1;accent-color:var(--fb);height:30px}
+.time span{font-variant-numeric:tabular-nums;color:var(--mute);min-width:76px}
+.grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grp b{font-size:12px;color:var(--mute);font-weight:400;margin-right:2px}
+.lbl{font:600 14px "IBM Plex Sans KR",sans-serif;padding:3px 10px;border-radius:99px;background:rgba(12,26,28,.75);white-space:nowrap;pointer-events:none}
+.lbl.open{color:var(--open);border:1px solid var(--open)}.lbl.fb{color:var(--fb);border:1px solid var(--fb)}
+.lbl.warn{background:var(--open);color:#2a0a05}.lbl.push{background:var(--push);color:#2a2000}
+#info{position:absolute;right:12px;top:64px;width:min(360px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 16px 10px;max-height:calc(100% - 190px);overflow:auto}
+#info summary{cursor:pointer;font-weight:600;padding:10px 0;list-style:none}
+#info summary::after{content:" ▾";color:var(--mute)}
+#info p{margin:0 0 10px;font-size:14px;color:#c9d9d5}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
+@media(max-width:700px){.hint{display:none}#info{top:auto}.bar{gap:6px;padding:8px}.grp b{display:none}button{min-height:38px;padding:0 9px;font-size:13px}.sub{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="load">3D 장면 불러오는 중… 0%</div>
+  <div class="top">
+    <div>
+      <h1>Physical AI</h1>
+      <p class="sub">같은 몸, 같은 출발. 기록한 걸음을 그대로 재생하면 넘어지고, 매 걸음 자기 상태를 보고 발을 고치면 밀려도 버팁니다.</p>
+      <div class="legend"><span><i style="background:var(--open)"></i>기록 재생 (개루프)</span><span><i style="background:var(--fb)"></i>되먹임 제어 (폐루프)</span></div>
+    </div>
+    <div class="hint">드래그: 360° 회전<br>휠·핀치: 확대 · 오른쪽 드래그: 이동</div>
+  </div>
+  <details id="info">
+    <summary>무슨 장면인가요?</summary>
+    <p><b>기록 재생</b>은 사람이 잘 걸었을 때의 발 위치와 타이밍을 그대로 따라 합니다. 걷는 몸은 늘 앞으로 쓰러지는 중이라 위치 오차가 한 걸음마다 약 3.7배씩 커지고, 2.3초 만에 발이 몸을 받칠 수 없게 되어 넘어집니다.</p>
+    <p><b>되먹임 제어</b>는 걸음을 바꿀 때마다 몸통의 위치와 속도를 재서 "포착점"(지금 디디면 멈출 수 있는 지점)을 구하고 그 근처에 발을 놓습니다. 7초에 앞으로 밀어도 몇 걸음 만에 리듬을 되찾습니다.</p>
+    <p><b>무릎을 편 걸음.</b> 사람은 디딤발 무릎을 거의 펴고 뼈로 체중을 받치며, 몸이 컴퍼스처럼 오르내리면서 에너지를 주고받습니다. 예전 로봇은 계산을 단순하게 하고 무릎이 다 펴지는 특이점을 피하려고 무릎을 굽힌 채 걸었습니다. 이 장면의 인형은 사람처럼 무릎을 펴고 걷습니다.</p>
+    <p style="color:var(--mute)">몸통의 앞뒤 움직임은 선형 역진자 모형으로 계산했고(잡음 포함, 12초), 장면은 Blender에서 만들어 glTF로 내보냈습니다. 실제 휴머노이드는 이 되먹임 규칙을 강화학습으로 배웁니다.</p>
+  </details>
+  <div class="bar">
+    <button id="play">일시정지</button>
+    <div class="time"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="재생 위치"><span id="tt">0.0 / 12.0초</span></div>
+    <div class="grp"><b>속도</b><button data-sp="0.25">¼×</button><button data-sp="0.5">½×</button><button data-sp="1" class="on">1×</button></div>
+    <div class="grp"><b>시점</b><button data-v="front">정면</button><button data-v="side">옆</button><button data-v="back">뒤</button><button data-v="top">위</button><button data-v="low">아래</button></div>
+    <div class="grp"><button id="follow" class="on">따라가기</button><button id="spin">자동 회전</button></div>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const FALL_T = 2.34, PUSH_T = 7.0;
+const $ = (s) => document.querySelector(s);
+const stage = $('#stage');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.prepend(renderer.domElement);
+const labels = new CSS2DRenderer();
+labels.domElement.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+stage.append(labels.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0f2226');
+scene.fog = new THREE.Fog('#0f2226', 14, 34);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 1.2; controls.maxDistance = 25;
+controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI;   // 위·아래 포함 모든 방향
+controls.autoRotateSpeed = 1.6;
+
+scene.add(new THREE.HemisphereLight('#cfe9e2', '#1d3a3a', 1.1));
+const sun = new THREE.DirectionalLight('#ffffff', 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 30 });
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); labels.setSize(w, h);
+  if (w <= 700) $('#info').style.bottom = ($('.bar').offsetHeight + 20) + 'px';
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+
+function tag(text, cls) {
+  const el = document.createElement('div');
+  el.className = 'lbl ' + cls; el.textContent = text;
+  return new CSS2DObject(el);
+}
+
+let mixer, action, clipLen = 12, playing = true, speed = 1, follow = true;
+let fbPelvis, openHead, fbHead, groundMats = [];
+const lastPelvis = new THREE.Vector3();
+const L = {};
+
+new GLTFLoader().load('physical-ai/walk3d.glb', (g) => {
+  const root = g.scene;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const flat = /^(ground|lane|tick|rec|m_)/.test(o.name);
+    o.castShadow = !flat; o.receiveShadow = true;
+    if (/^(ground|lane)/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; groundMats.push(o.material); }
+  });
+  scene.add(root);
+  fbPelvis = root.getObjectByName('fb_pelvis');
+  openHead = root.getObjectByName('open_head');
+  fbHead = root.getObjectByName('fb_head');
+
+  L.open = tag('기록 재생', 'open'); L.open.position.set(0, 0.55, 0); openHead.add(L.open);
+  L.fb = tag('되먹임 제어', 'fb'); L.fb.position.set(0, 0.32, 0); fbHead.add(L.fb);
+  L.fall = tag('넘어짐', 'warn'); L.fall.position.set(0, 0.9, 0); openHead.add(L.fall);
+  L.push = tag('뒤에서 밀기', 'push'); L.push.position.set(-0.55, -0.35, 0); fbHead.add(L.push);
+
+  mixer = new THREE.AnimationMixer(root);
+  // Blender가 물체마다 따로 내보낸 애니메이션을 하나로 합친다
+  const clip = new THREE.AnimationClip('walk', -1, g.animations.flatMap((a) => a.tracks));
+  clipLen = clip.duration;
+  action = mixer.clipAction(clip);
+  action.play();
+  mixer.setTime(0);
+  fbPelvis.getWorldPosition(lastPelvis);
+  setView('front', true);
+  $('#load').remove();
+}, (e) => {
+  if (e.total) $('#load').textContent = `3D 장면 불러오는 중… ${Math.round(e.loaded / e.total * 100)}%`;
+}, (err) => { $('#load').textContent = '3D 장면을 불러오지 못했습니다.'; console.error(err); });
+
+const VIEWS = {
+  front: [1.0, 2.2, 8.2], side: [6.5, 1.4, 0.01], back: [-0.6, 1.8, -6.4],
+  top: [0.01, 9, 0.01], low: [1.5, -2.2, 4.5],
+};
+function setView(name, instant) {
+  const p = new THREE.Vector3(); fbPelvis.getWorldPosition(p);
+  lastPelvis.copy(p);
+  const target = new THREE.Vector3(p.x + 0.3, 0.8, 0);
+  const off = new THREE.Vector3(...VIEWS[name]).multiplyScalar(stage.clientWidth < stage.clientHeight ? 1.8 : 1);
+  controls.target.copy(target);
+  camera.position.copy(target).add(off);
+  controls.update();
+  document.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === name));
+}
+
+$('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '일시정지' : '재생'; };
+$('#scrub').oninput = (e) => { if (!mixer) return; mixer.setTime(e.target.value / 1000 * clipLen); };
+document.querySelectorAll('[data-sp]').forEach((b) => b.onclick = () => {
+  speed = +b.dataset.sp; document.querySelectorAll('[data-sp]').forEach((x) => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => mixer && setView(b.dataset.v));
+$('#follow').onclick = () => { follow = !follow; $('#follow').classList.toggle('on', follow); };
+$('#spin').onclick = () => { controls.autoRotate = !controls.autoRotate; $('#spin').classList.toggle('on', controls.autoRotate); };
+addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('#play').click(); } });
+
+const clock = new THREE.Clock();
+const cur = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mixer) {
+    if (playing) {
+      let t = action.time + dt * speed;
+      if (t >= clipLen) t = 0;           // 끝나면 처음부터 반복
+      mixer.setTime(t);
+    }
+    const t = action.time;
+    $('#scrub').value = Math.round(t / clipLen * 1000);
+    $('#tt').textContent = `${t.toFixed(1)} / ${clipLen.toFixed(1)}초`;
+    L.fall.visible = t >= FALL_T;
+    L.push.visible = t >= PUSH_T - 0.1 && t <= PUSH_T + 1;
+    fbPelvis.getWorldPosition(cur);
+    if (follow) {
+      const dx = cur.x - lastPelvis.x;
+      controls.target.x += dx; camera.position.x += dx;
+    }
+    lastPelvis.copy(cur);
+    sun.position.set(cur.x - 3, 8, 5); sun.target.position.set(cur.x, 0, 0);
+    const below = camera.position.y < 0.05;
+    for (const m of groundMats) m.opacity = below ? 0.35 : 1;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  labels.render(scene, camera);
+});
+</script>
+<script src="../home-badge.js" defer></script>
+</body>
+</html>
