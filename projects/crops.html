@@ -29,6 +29,10 @@
   .crop { border: 1px solid var(--line); background: var(--card); border-radius: 12px; overflow: hidden; cursor: pointer; padding: 0; text-align: left; color: var(--text); font: inherit; }
   .crop img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; background: var(--line); }
   .crop { position: relative; }
+  .pfav { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; width: 30px; height: 30px;
+    font-size: 15px; line-height: 1; cursor: pointer; vertical-align: middle; margin-left: 4px; padding: 0; }
+  .pfav[aria-pressed="true"] { color: #e0a800; border-color: #e0a800; }
+  #placeFav .list li { padding: 8px 0; }
   .crop .star { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
     background: rgba(0,0,0,.55); color: #ffd43b; font-size: 15px; line-height: 1; }
   .favbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 14px; }
@@ -100,6 +104,7 @@
   <p class="sub" id="subSell" hidden>작물을 고르면 직접 키운 농산물을 내다 팔 수 있는 <b>농협</b>, 산지 공판장, 도매시장, 로컬푸드 직매장(출하 농가 등록)을
     <b>내 위치에서 가까운 순</b>으로 보여줍니다.</p>
 
+  <div class="card" id="placeFav" hidden></div>
   <div class="card">
     <div class="controls">
       <select id="cropSel" aria-label="작물 선택 (가나다순)"><option value="">작물 선택 (가나다순)</option></select>
@@ -163,6 +168,45 @@ function toggleFav(k) {
   try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (e) { /* 저장 못 하면 이번 방문 동안만 */ }
   fillCropSelect(); renderGrid();
   if (current) renderFavBtn();
+}
+// 구매처·판매처 즐겨찾기: 탭마다 따로, 이 브라우저(localStorage)에만 저장. 자료가 바뀌어도 보이도록 이름·주소·전화를 같이 저장
+const PF_KEY = "crops.placeFav";
+let PF = { buy: [], sell: [] };
+try { const v = JSON.parse(localStorage.getItem(PF_KEY)); if (v && Array.isArray(v.buy) && Array.isArray(v.sell)) PF = v; } catch (e) { /* 처음 */ }
+const ITEMS = new Map();
+const pfOn = (id) => PF[mode].some((x) => x.id === id);
+function pf(type, x) {
+  const id = `${type}|${x.name}|${x.addr || x.tel || x.homepage || ""}`;
+  const p = x.lat != null ? [x.lat, x.lng] : (x.p || null);
+  ITEMS.set(id, { id, type, name: x.name, addr: x.addr || "", tel: x.tel || "", homepage: x.homepage || "", p });
+  const on = pfOn(id);
+  return `<button type="button" class="pfav" data-id="${esc(id)}" aria-pressed="${on}" title="${on ? "즐겨찾기에서 빼기" : "즐겨찾기에 추가"}"
+    aria-label="${esc(x.name)} ${mode === "buy" ? "구매처" : "판매처"} 즐겨찾기">${on ? "★" : "☆"}</button>`;
+}
+function togglePlace(id) {
+  const list = PF[mode];
+  const i = list.findIndex((x) => x.id === id);
+  if (i >= 0) list.splice(i, 1);
+  else if (ITEMS.has(id)) list.push(ITEMS.get(id));
+  try { localStorage.setItem(PF_KEY, JSON.stringify(PF)); } catch (e) { /* 저장 못 하면 이번 방문 동안만 */ }
+  document.querySelectorAll(".pfav").forEach((b) => {
+    const on = pfOn(b.dataset.id);
+    b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "★" : "☆";
+    b.title = on ? "즐겨찾기에서 빼기" : "즐겨찾기에 추가";
+  });
+  renderPlaceFav();
+}
+function renderPlaceFav() {
+  const box = $("#placeFav"), list = PF[mode], what = mode === "buy" ? "구매처" : "판매처";
+  if (!D.geo) return;
+  box.hidden = !list.length && !current;
+  const R = ref();
+  const rows = list.map((x) => ({ ...x, d: R && x.p ? distKm(R.p, x.p) : null }));
+  if (R) rows.sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
+  box.innerHTML = `<h3>⭐ 즐겨찾는 ${what} <small>${fmt(list.length)}곳${R && list.length ? ` · ${esc(R.label)}에서 가까운 순` : ""}</small></h3>` + (list.length
+    ? `<ul class="list">${rows.map((x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.type)}</span>${kmText(x.d)} ${tel(x.tel)} ${home(x.homepage)}${pf(x.type, x)}
+        ${x.addr ? `<div class="meta">${esc(x.addr)}</div>` : ""}</li>`).join("")}</ul>`
+    : `<p class="meta">아래 목록에서 ☆를 누르면 ${what}가 여기 모입니다. ${mode === "buy" ? "팔래요" : "살래요"} 탭의 즐겨찾기와는 따로 저장됩니다.</p>`);
 }
 function renderFavBtn() {
   const b = $("#favBtn"); if (!b || !current) return;
@@ -341,6 +385,7 @@ function renderDetail() {
       ${c.aliases.length > 1 ? `<p class="meta">다른 이름: ${c.aliases.slice(1).map(esc).join(", ")}</p>` : ""}</div>`;
 
   renderFavBtn();
+  renderPlaceFav();
   $("#favBtn").onclick = () => toggleFav(c.key);
   renderLoc();
   const R = ref();
@@ -387,7 +432,7 @@ function renderDetail() {
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.stores.meta, " · 전화번호는 2023년 자료라 바뀌었을 수 있습니다")}`;
   pager(s, stores, (x) => {
     const p = prod[x.k];
-    return `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}
+    return `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}${pf("직매장", x)}
       <div class="meta">${esc(x.addr)}${x.hours ? " · " + esc(x.hours) : ""}</div>
       ${p ? `<div class="meta">이 지역 ${esc(c.name)} 생산계획 ${fmt(p.plan_t)}톤 · GAP 인증 ${fmt(p.certs)}건</div>` : ""}</li>`;
   }, radius && R ? `${esc(R.label)}에서 ${radius}km 안에 조건에 맞는 직매장이 없습니다. 거리 범위를 넓혀 보세요.`
@@ -407,7 +452,7 @@ function renderDetail() {
     ${ct ? `<p>${sido ? "문의" : "가장 가까운 문의처"}: ${contactLine(ct)}${ct.d != null ? kmText(ct.d) : ""}</p>` : '<p class="meta">시·도를 고르거나 위치를 허용하면 가까운 문의처가 나옵니다.</p>'}
     <h3 style="margin-top:14px">정원식물·묘목 생산 업체 <small>${fmt(nurs.length)}곳 · ${esc(sb === "near" ? by : SORTS.name)}</small></h3>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.nurseries.meta, " · 정원·조경용 식물 위주")}`;
-  pager(seed, nurs, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${home(x.homepage)}
+  pager(seed, nurs, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${home(x.homepage)}${pf("묘목 업체", x)}
       <div class="meta">${esc(x.addr)}${x.products ? " · 대표 상품: " + esc(x.products) : ""}</div></li>`,
     radius && R ? `${radius}km 안에 등록된 업체가 없습니다.` : `${esc(place)}에 등록된 업체가 없습니다.`);
 
@@ -418,13 +463,13 @@ function renderDetail() {
   if (sido) {
     const own = contactsFor(sido, sgg);
     const upper = sgg ? (D.contacts.by_region[sido] || []) : [];
-    list = [...own, ...upper.filter((x) => !own.includes(x))];
+    list = [...own.map((x) => ({ ...x, p: pt(sido, sgg) })), ...upper.filter((x) => !own.includes(x))];
   } else list = R ? nearestContacts(R.p) : [];
   if (telOnly) list = list.filter((x) => x.tel);
   if (R && radius && !sido) list = list.filter((x) => x.d != null && x.d <= radius);
   cc.innerHTML = `<h3>지역 문의처 <small>${esc(place)}${!sido && R ? ` · ${esc(R.label)}에서 가까운 순` : ""}</small></h3>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.contacts.meta, " · 거리는 시·군·구 중심까지")}`;
-  pager(cc, list, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)} ${home(x.homepage)}
+  pager(cc, list, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)} ${home(x.homepage)}${pf("농업기술센터", x)}
       <div class="meta">${esc(x.type)}${x.tel ? "" : " · 전화번호는 홈페이지에서 확인"}</div></li>`,
     sido || R ? "조건에 맞는 문의처가 없습니다." : "위에서 시·도를 고르거나 위치를 허용하면 가까운 농업기술센터가 나옵니다.");
 }
@@ -455,7 +500,7 @@ function renderSell({ c, place, R, sb, by, dist, inPlace, at, prod }) {
     <label class="meta"><input type="checkbox" id="mainOnly"${mainOnly ? " checked" : ""}> 지점 빼고 본점만</label>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.sell.meta, "")}`;
   $("#mainOnly").onchange = (e) => { mainOnly = e.target.checked; renderDetail(); };
-  pager(n, nh, (x) => `<li><b>${esc(x.name)}</b>${x.branch ? ' <span class="tag">지점</span>' : ""}${kmText(x.d)} ${tel(x.tel)}
+  pager(n, nh, (x) => `<li><b>${esc(x.name)}</b>${x.branch ? ' <span class="tag">지점</span>' : ""}${kmText(x.d)} ${tel(x.tel)}${pf("농협", x)}
       <div class="meta">${esc(x.addr)}${x.approx ? " · 위치는 시·군·구 중심(대략)" : ""}</div></li>`,
     radius && R ? `${radius}km 안에 조건에 맞는 농협이 없습니다. 거리 범위를 넓혀 보세요.` : `${esc(place)}에 조건에 맞는 농협이 없습니다.`);
 
@@ -466,7 +511,7 @@ function renderSell({ c, place, R, sb, by, dist, inPlace, at, prod }) {
   a.innerHTML = `<h3>산지 공판장 <small>${esc(place)} · ${fmt(au.length)}곳 · ${esc(by)}</small></h3>
     <p class="meta">농협·산림조합이 운영하는 산지 경매장입니다. 임산(밤·대추·버섯 등)은 산림조합 공판장이 맡습니다.</p>
     <ul class="list"></ul><button class="more"></button>${sourceNote({ sources: [D.sell.meta.sources[1]], updated: D.sell.meta.updated }, " · 전화번호가 없는 자료라 운영 농협·조합에 문의하세요")}`;
-  pager(a, au, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.cat)}</span>${kmText(x.d)}
+  pager(a, au, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.cat)}</span>${kmText(x.d)}${pf("공판장", x)}
       <div class="meta">${esc(x.addr)}${x.sales_m ? ` · 2019년 거래 ${fmt(Math.round(x.sales_m / 10) / 10)}억 원` : ""}${x.opened ? ` · ${esc(x.opened)}년 개장` : ""}</div></li>`,
     radius && R ? `${radius}km 안에 공판장이 없습니다.` : `${esc(place)}에 등록된 공판장이 없습니다.`);
 
@@ -476,7 +521,7 @@ function renderSell({ c, place, R, sb, by, dist, inPlace, at, prod }) {
   m.innerHTML = `<h3>도매시장 <small>${esc(place)} · ${fmt(mk.length)}곳 · ${esc(by)}</small></h3>
     <p class="meta">도매시장법인(경매)이나 시장도매인에게 위탁해서 팝니다. 출하 전에 시장 홈페이지나 법인에 출하 방법을 확인하세요.</p>
     <ul class="list"></ul><button class="more"></button>${sourceNote({ sources: [D.sell.meta.sources[2]], updated: D.sell.meta.updated }, " · 위치는 이름의 지명 기준(대략)")}`;
-  pager(m, mk, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.kind)}</span>${kmText(x.d)} ${home(x.homepage)}
+  pager(m, mk, (x) => `<li><b>${esc(x.name)}</b> <span class="tag">${esc(x.kind)}</span>${kmText(x.d)} ${home(x.homepage)}${pf("도매시장", x)}
       <div class="meta">${x.sido ? esc(SIDO[x.sido]) + (x.sigungu ? " " + esc(x.sigungu) : "") : ""}${x.site_m2 ? ` · 부지 ${ha(x.site_m2)}` : ""}${x.firms ? ` · 도매법인 ${x.firms}곳` : ""}${x.opened ? ` · ${esc(x.opened)} 개장` : ""}</div></li>`,
     radius && R ? `${radius}km 안에 도매시장이 없습니다.` : `${esc(place)}에 등록된 도매시장이 없습니다.`);
 
@@ -493,7 +538,7 @@ function renderSell({ c, place, R, sb, by, dist, inPlace, at, prod }) {
   dc.innerHTML = `<h3>로컬푸드 직매장에 내기 <small>${esc(place)} · ${fmt(st.length)}곳 · ${esc(sb === "trade" ? SORTS.near : by)}</small></h3>
     <p class="meta">보통 매장이 있는 시·군 농가만 출하 회원으로 받습니다. 등록 조건은 매장에 전화로 물어보세요.</p>
     <ul class="list"></ul><button class="more"></button>${sourceNote(D.stores.meta, " · 전화번호는 2023년 자료라 바뀌었을 수 있습니다")}`;
-  pager(dc, st, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}
+  pager(dc, st, (x) => `<li><b>${esc(x.name)}</b>${kmText(x.d)} ${tel(x.tel)}${pf("직매장", x)}
       <div class="meta">${esc(x.addr)}</div></li>`,
     radius && R ? `${radius}km 안에 조건에 맞는 직매장이 없습니다.` : `${esc(place)}에 조건에 맞는 직매장이 없습니다.`);
 }
@@ -503,7 +548,7 @@ function nearestContacts(p, n) {
   Object.entries(D.contacts.by_region).forEach(([k, v]) => {
     const [ks, kg] = k.split(" ");
     const c = kg || ks === "세종" ? pt(ks, kg) : null;
-    v.forEach((x) => rows.push({ ...x, d: c ? distKm(p, c) : null }));
+    v.forEach((x) => rows.push({ ...x, p: c, d: c ? distKm(p, c) : null }));
   });
   rows.sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
   if (n) return rows.filter((x) => x.d != null && (x.tel || n > 1)).slice(0, n);
@@ -526,6 +571,7 @@ function show(key) {
   $("#pick").hidden = !!current;
   $("#detail").hidden = !current;
   if (current) { renderDetail(); window.scrollTo({ top: 0 }); askLocation(); }
+  renderPlaceFav();
 }
 
 function readHash() {
@@ -610,10 +656,12 @@ function fillSigungu() {
   document.querySelector(".tabs").onclick = (e) => {
     const b = e.target.closest("button[data-mode]");
     if (!b || b.dataset.mode === mode) return;
-    setMode(b.dataset.mode); renderDetail(); writeHash(true);
+    setMode(b.dataset.mode); renderDetail(); renderPlaceFav(); writeHash(true);
   };
   renderGrid();
   readHash();
+  renderPlaceFav();
+  document.addEventListener("click", (e) => { const b = e.target.closest(".pfav"); if (b) togglePlace(b.dataset.id); });
   window.addEventListener("popstate", readHash);
 })();
 </script>
