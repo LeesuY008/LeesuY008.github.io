@@ -276,11 +276,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=11';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=11';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=12';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=12';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=11';
+const VER = 'v=12';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
