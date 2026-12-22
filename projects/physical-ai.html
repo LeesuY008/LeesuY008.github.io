@@ -228,7 +228,7 @@ td small{color:var(--mute)}
       <section id="tab-robot" hidden>
         <p class="intro">이 로봇은 MuJoCo 물리 엔진 위에서 모터 토크만으로 걷습니다. 실제 로봇처럼 센서 잡음, 1 ms 지연, 모터 응답, 토크 한계, 관절 범위, 모터 회전자 관성을 넣었습니다. 아래 숫자는 이 시뮬레이션에서 나온 실제 로봇의 요구 사양입니다.</p>
         <div id="rsum" class="chips" style="margin-top:8px"></div>
-        <h3>관절별 요구 사양 (사람 크기, 70 kg)</h3>
+        <h3>관절별 요구 사양 (더미 로봇 설계, 67 kg)</h3>
         <table id="rreq"></table>
         <p class="note">RMS 토크는 모터가 오래 버텨야 하는 연속 토크(발열)의 기준이고, 최대 토크는 순간 토크의 기준입니다. 최대 토크는 7초에 밀린 직후 회복할 때 나오고, 보통 걸을 때는 99% 토크 아래에 있습니다.</p>
         <h3>관절별 토크–속도 점 (한 점 = 한 순간)</h3>
@@ -276,11 +276,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=12';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=12';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=13';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=13';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=12';
+const VER = 'v=13';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
@@ -318,12 +318,12 @@ const TF = (() => {
   return {
     gait: `${RUN ? '뛰기' : '걷기'} ${g.kmh} km/h`, rec: pc(g.rec), cot: g.cot.toFixed(2), swing: Math.round(g.swing),
     push_ok: okP.length ? Math.max(...okP) : 0,
-    push_fail: ngP.length ? `${Math.min(...ngP)} N·s에서 넘어집니다` : `시험한 ${Math.max(...okP)} N·s까지 넘어지지 않았습니다`,
+    push_fail: ngP.length ? `${Math.min(...ngP)} N·s에서는 넘어지거나 제 속도를 되찾지 못합니다` : `시험한 ${Math.max(...okP)} N·s까지 계속 걸었습니다`,
     noise_ok: nOk ? nOk[1] : 1, fall_open: SPEC.fall_open.toFixed(1), gains,
     cmp: RUN ? '뛰기는 걷기보다 이동 비용이 큽니다. 몸을 공중으로 띄웠다가 받아 내야 하기 때문이고, 사람도 뛸 때 걸을 때보다 1 m당 에너지가 더 듭니다.'
-      : `이 걸음은 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°, 흔들 무릎 최대 ${Math.round(g.swing)}°, 몸통 숙임 ${g.pitch}°로 사람 걸음(각각 약 5~15°, 5°, 60°, 0~5°)에 가깝습니다.`,
+      : `이 걸음은 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°, 흔들 무릎 최대 ${Math.round(g.swing)}°, 몸통 숙임 ${g.pitch}°입니다. 사람은 각각 약 5~15°, 5°, 60°, 0~5°입니다.${g.kmh >= 6 ? ' 빠른 걸음이라 착지 무릎과 몸통이 사람보다 더 굽습니다.' : ''}`,
     runnote: RUN ? `이 로봇의 ${g.kmh} km/h 뛰기는 두 발이 모두 뜬 체공이 ${pc(g.flight)}%로 사람(약 20~30%)보다 짧습니다. 최대 지면반력은 체중의 ${g.peak_bw}배, 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°입니다. 체공을 더 늘리면 착지할 때 발이 다시 튀거나 충격이 체중의 8배까지 올라가서, 관절 PD 제어기로는 이 정도가 한계였습니다. 사람처럼 뛰려면 다리에 실제 스프링(직렬 탄성 구동기)을 넣거나 강화학습으로 제어기를 배우게 해야 합니다. 7 km/h에서는 체공이 생기지 않아 뛰기로 넣지 않았습니다.`
-      : `이 로봇의 ${g.kmh} km/h 걷기는 두 발이 모두 뜬 순간이 없으니 걷기입니다. 다만 두 발이 함께 닿아 있는 시간은 ${pc(g.double)}%로 사람보다 훨씬 짧습니다. 앞발이 닿자마자 뒷발을 드는 제어(SIMBICON 상태 기계) 때문입니다. 착지 순간 지면반력은 체중의 ${g.peak_bw}배입니다(사람 뒤꿈치 착지는 약 1.2배). 실제 로봇은 발바닥 고무나 발목 스프링으로 이 충격을 줄입니다.`,
+      : `이 로봇의 ${g.kmh} km/h 걷기는 두 발이 모두 뜬 순간이 ${pc(g.flight)}%로 거의 없으니 걷기입니다. 다만 두 발이 함께 닿아 있는 시간은 ${pc(g.double)}%로 사람보다 훨씬 짧습니다. 앞발이 닿자마자 뒷발을 드는 제어(SIMBICON 상태 기계) 때문입니다. 착지 순간 지면반력은 체중의 ${g.peak_bw}배입니다(사람 뒤꿈치 착지는 약 1.2배). 실제 로봇은 발바닥 고무나 발목 스프링으로 이 충격을 줄입니다.`,
   };
 })();
 const TX = (s) => String(s).replace(/\{(\w+)\}/g, (m, k) => TF[k] ?? m);
@@ -676,13 +676,13 @@ function buildRobotTab() {
   const tr = (kind) => S.trials.filter((t) => t[0] === kind);
   const lat = tr('latency').sort((a, b) => a[1] - b[1]);
   const latOk = lat[Math.max(0, lat.findIndex((t) => t[2] < 3) - 1)][1] * 1000;   // 처음부터 빠짐없이 3/3 걸은 마지막 지연
-  const latFail = Math.min(...tr('latency').filter((t) => t[2] === 0).map((t) => t[1])) * 1000;
+  const latBad = tr('latency').find((t) => t[2] < 3), latFail = latBad ? latBad[1] * 1000 : null;
   const pushOk = Math.max(...S.push.filter((p) => p[1]).map((p) => p[0]));
   const pushFail = Math.min(...S.push.filter((p) => !p[1]).map((p) => p[0]));
   const chip = (t) => `<span>${esc(t)}</span>`;
   $('#rsum').innerHTML = [
-    `${RUN ? '뛰기' : '걷기'} 목표 ${GAIT.kmh} km/h · 실제 ${((S.speed_steady ?? S.speed) * 3.6).toFixed(1)} km/h (${S.speed_steady ?? S.speed} m/s)`, `12초 동안 ${S.steps}걸음`, `${pushOk} N·s 밀기 견딤 · ${isFinite(pushFail) ? pushFail + ' N·s에서 넘어짐' : '시험 범위에서 안 넘어짐'}`,
-    `기록 재생: 출발 속도 1 cm/s 차이로 ${S.fall_open.toFixed(2)}초에 넘어짐`, `같은 출발로 재생해도 ${S.fall_same.toFixed(1)}초에 넘어짐`,
+    `${RUN ? '뛰기' : '걷기'} 목표 ${GAIT.kmh} km/h · 실제 ${((S.speed_steady ?? S.speed) * 3.6).toFixed(1)} km/h (${S.speed_steady ?? S.speed} m/s)`, `12초 동안 ${S.steps}걸음`, `${pushOk} N·s 밀기 견딤 · ${isFinite(pushFail) ? pushFail + ' N·s부터 못 걸음' : '시험 범위에서 안 넘어짐'}`,
+    `기록 재생: 출발 속도 1 cm/s 차이로 ${S.fall_open.toFixed(2)}초에 넘어짐`, S.fall_same == null ? `출발 상태가 완전히 같을 때만 끝까지 재현됨` : `같은 출발로 재생해도 ${S.fall_same.toFixed(1)}초에 넘어짐`,
   ].map(chip).join('');
   $('#rreq').innerHTML = `<thead><tr><th>관절</th><th>최대 토크</th><th>99% 토크</th><th>RMS 토크</th><th>최대 속도</th><th>최대 출력</th><th>움직인 범위</th></tr></thead><tbody>` +
     JK.map(([k, nm]) => { const r = q[k]; return `<tr><td>${nm}</td><td>${r.peak_torque} N·m</td><td>${r.p99_torque} N·m</td><td>${r.rms_torque} N·m</td><td>${r.peak_speed_rpm} rpm</td><td>${f0(r.peak_power)} W</td><td>${deg(r.range[0])}°~${deg(r.range[1])}°</td></tr>`; }).join('') + '</tbody>';
@@ -692,15 +692,15 @@ function buildRobotTab() {
       return `<tr><td>${nm}</td><td>${f0(cont)} N·m</td><td>${f0(pk)} N·m</td><td>${f0(sp)} rpm</td><td>${f1(pk / G_RATIO / G_EFF)} N·m · ${f0(sp * G_RATIO)} rpm</td></tr>`; }).join('') + '</tbody>';
   const NAMES = { latency: ['센서→명령 지연', (v) => `${+(v * 1000).toFixed(1)} ms`], motor: ['모터 전류 응답', (v) => `${+(v * 1000).toFixed(1)} ms`], noise: ['센서 잡음', (v) => `×${v}`], torque: ['모터 토크 한계', (v) => `${Math.round(v * 100)}%`] };
   $('#rtrial').innerHTML = Object.entries(NAMES).map(([k, [nm, fmt]]) =>
-    `<div class="trow"><b>${nm}</b>${tr(k).map((t) => `<span class="${t[2] === 3 ? 'ok' : t[2] === 0 ? 'ng' : 'mid'}">${fmt(t[1])} ${t[2] === 3 ? '걸음' : t[2] === 0 ? '넘어짐' : `${t[2]}/3`}</span>`).join('')}</div>`).join('') +
-    `<div class="trow"><b>밀기</b>${S.push.map((p) => `<span class="${p[1] ? 'ok' : 'ng'}">${p[0]} N·s ${p[1] ? '버팀' : '넘어짐'}</span>`).join('')}</div>`;
+    `<div class="trow"><b>${nm}</b>${tr(k).map((t) => `<span class="${t[2] === 3 ? 'ok' : t[2] === 0 ? 'ng' : 'mid'}">${fmt(t[1])} ${t[2] === 3 ? '걸음' : t[2] === 0 ? '못 걸음' : `${t[2]}/3`}</span>`).join('')}</div>`).join('') +
+    `<div class="trow"><b>밀기</b>${S.push.map((p) => `<span class="${p[1] ? 'ok' : 'ng'}">${p[0]} N·s ${p[1] ? '계속 걸음' : '못 걸음'}</span>`).join('')}</div>`;
   $('#rscale').innerHTML = `<thead><tr><th>크기</th><th>몸무게</th><th>엉덩이 최대 토크</th><th>무릎 최대 토크</th><th>발목 최대 토크</th><th>최대 속도</th></tr></thead><tbody>` +
     [['1', S.mass, q], ...Object.keys(S.scale).map((l) => [l, S.scale_mass[l], S.scale[l]])].map(([l, m, r]) =>
       `<tr><td>${l === '1' ? '사람 크기' : `${l}배 (다리 ${f2(S.leg * l)} m)`}</td><td>${m} kg</td>${JK.map(([k]) => `<td>${r[k].peak_torque} N·m</td>`).join('')}<td>${Math.max(...JK.map(([k]) => r[k].peak_speed_rpm))} rpm</td></tr>`).join('') + '</tbody>';
   const mech = 2 * JK.reduce((a, [k]) => a + q[k].mean_pos_power, 0), elec = mech / 0.5;
   const fill = {
     hip_peak: q.hip.peak_torque, hip_rms: q.hip.rms_torque, q_noise: (S.control.noise.q * 57.2958).toFixed(2),
-    lat_ok: latOk, lat_fail: latFail, mech_w: f0(mech), elec_w: f0(elec), wh: f0(elec * 0.5), peak_w: f0(Math.max(...JK.map(([k]) => q[k].peak_power))),
+    lat_ok: latOk, lat_fail: latFail ? `${latFail} ms부터는 3번 중 일부나 전부가 제대로 걷지 못했습니다` : '시험한 범위에서는 실패가 없었습니다', mech_w: f0(mech), elec_w: f0(elec), wh: f0(elec * 0.5), peak_w: f0(Math.max(...JK.map(([k]) => q[k].peak_power))),
     hip_range: `${deg(q.hip.range[0])}~${deg(q.hip.range[1])}`, knee_range: `${deg(q.knee.range[0])}~${deg(q.knee.range[1])}`, ankle_range: `${deg(q.ankle.range[0])}~${deg(q.ankle.range[1])}`,
   };
   $('#rparts').innerHTML = ROBOT_PARTS.map((pt) => `
@@ -708,7 +708,7 @@ function buildRobotTab() {
       <div class="where">어디에: ${esc(pt.where)}</div>
       <p>${esc(TX(pt.why.replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m)))}</p>
       <div class="chips">${pt.learn.map((x) => `<span>${esc(TX(x))}</span>`).join('')}</div></article>`).join('');
-  $('#rdl').innerHTML = [['biped.xml', 'MuJoCo 로봇 모델'], ['robot/biped.py', '모델 만드는 코드'], ['robot/sim.py', '제어기·시뮬레이션'], ['robot/spec.py', '사양 계산'], ['robot/opt2.py', '제어기 찾기'], [`g/${GAIT.id}/robot_spec.json`, '사양 결과'], [`g/${GAIT.id}/params.json`, '이 걸음의 제어 매개변수']]
+  $('#rdl').innerHTML = [['biped.xml', 'MuJoCo 로봇 모델'], ['robot/biped.py', '모델 만드는 코드'], ['robot/sim.py', '제어기·시뮬레이션'], ['robot/spec.py', '사양 계산'], ['robot/opt3.py', '제어기 찾기'], ['robot/design_mass.json', '설계에서 뽑은 무게'], [`g/${GAIT.id}/robot_spec.json`, '사양 결과'], [`g/${GAIT.id}/params.json`, '이 걸음의 제어 매개변수']]
     .map(([f, d]) => `<a href="physical-ai/${f}" download style="color:var(--fb);font-size:13px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;text-decoration:none">${esc(d)} · ${esc(f.split('/').pop())}</a>`).join('');
 }
 function drawTS() {
@@ -963,7 +963,7 @@ function updatePanel(r, t) {
     capture: vr && `지금: 포착점이 디딤발보다 ${f2(Math.abs(vr.xi - vr.cop[0]))} m ${vr.xi >= vr.cop[0] ? '앞' : '뒤'} (ω = ${f2(vr.omega0)} /s)`,
     push: lane === 'open' ? '기록 재생 인형은 밀기 전에 넘어집니다' : t < PUSH_T ? `${f1(PUSH_T)}초에 밀림 (지금 ${f1(t)}초)` : '밀림: 속도 +0.6 m/s, 이후 몇 걸음 안에 원래 속도로 돌아옴',
     speed: vr && `지금: 속도 ${f2(vr.vcom[0])} m/s (${f1(vr.vcom[0] * 3.6)} km/h) · 지면반력 체중의 ${f2(Math.hypot(...vr.grf) / (MASS * G))}배${Math.hypot(...vr.grf) < 30 ? ' · 두 발 모두 뜸(체공)' : ''}`,
-    cot: `지금까지: ${x.cot != null ? f2(x.cot) : '—'} J/(kg·m) = 근육 일 ${f0(a.wPos)} J ÷ (70 kg × ${f1(x.dist)} m)`,
+    cot: `지금까지: ${x.cot != null ? f2(x.cot) : '—'} J/(kg·m) = 근육 일 ${f0(a.wPos)} J ÷ (${f0(MASS)} kg × ${f1(x.dist)} m)`,
   };
   document.querySelectorAll('[data-live]').forEach((el) => { el.textContent = live[el.dataset.live] || '넘어진 뒤에는 계산하지 않습니다'; });
   drawChart(t);

@@ -3,7 +3,7 @@
 import copy, json, sys, numpy as np
 from multiprocessing import Pool
 import sim
-from biped import JOINT
+from biped import JOINT, MASS
 
 BASE = copy.deepcopy(sim.P)
 BASE.setdefault("kst", (250, 250)); BASE.setdefault("po", 0.0)
@@ -32,7 +32,7 @@ def nat_penalty(g):
             + 0.05 * max(0.0, abs(g["pitch"]) - 4) + 3.0 * max(0.0, g["step"] - 0.58) + 3.0 * max(0.0, 0.48 - g["step"]))
 
 
-def cot(rec, M=70.0, t0=1.0):
+def cot(rec, M=MASS, t0=1.0):
     r = [x for x in rec if x["t"] >= t0]
     w = sum(max(0.0, v[3]) for x in r for v in x["joints"].values()) / 30
     return w / (M * (r[-1]["com"][0] - r[0]["com"][0]))
@@ -69,7 +69,7 @@ def put(P, path, x):
         t = list(P[path[0]]); t[path[1]] = x; P[path[0]] = tuple(t)
 
 
-def recovery(rec, M=70.0, g=9.81, t0=2.0):
+def recovery(rec, M=MASS, g=9.81, t0=2.0):
     r = [x for x in rec if x["t"] >= t0]
     vx = np.array([x["vcom"][0] for x in r]); vz = np.array([x["vcom"][1] for x in r]); z = np.array([x["com"][1] for x in r])
     ke, pe = 0.5 * M * (vx ** 2 + vz ** 2), M * g * z

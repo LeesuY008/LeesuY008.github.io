@@ -1,0 +1,79 @@
+"""걸음 찾기 3판: CMA-ES + C 시뮬레이션(fast.py). 나쁜 조건(밀기·지연 12 ms·모터 12 ms·잡음 10배)에서도 넘어지지 않고 *목표 속도로 계속 걸어야* 좋은 점수.
+  python opt3.py --tag w4 --v 1.111 --gait walk --start a.json[,b.json] --sec 500 --procs 2 → opt3_<tag>.json"""
+import argparse, copy, json, time, numpy as np
+from multiprocessing import Pool
+import sim, fast, opt, opt2
+from biped import JOINT
+LIM = {k: v[1] for k, v in JOINT.items()}
+SP = opt.SPACE; LO = np.array([s[1] for s in SP]); HI = np.array([s[2] for s in SP]); SC = np.array([s[3] for s in SP]); NZ = dict(sim.NOISE)
+# (이름, 지연, 모터 응답, 잡음 배율, 토크 한계 비율, 잡음 씨앗). 모두 7초에 42 N·s로 민다. 사양표(spec.py)는 씨앗 0~2를 쓰므로 여기서는 다른 씨앗을 쓴다
+CONDS = [("밀기", .001, .001, 1, 1, 11), ("지연12", .012, .001, 1, 1, 12), ("모터12", .001, .012, 1, 1, 13), ("잡음10", .001, .001, 10, 1, 14),
+         ("지연5", .005, .001, 1, 1, 15), ("지연10", .010, .001, 1, 1, 16), ("토크85", .001, .001, 1, .85, 17), ("모터5", .001, .005, 3, 1, 18),
+         ("밀기2", .001, .001, 1, 1, 19), ("지연8", .008, .001, 1, 1, 20)]
+
+
+def cond(c, gait, vt):
+    """0 = 통과. 넘어지면 3~5, 마지막 2.5초 속도가 목표의 75% 아래(또는 140% 위)면 모자란 만큼."""
+    _, lat, mot, nz, tq, sd = c
+    sim.LATENCY, sim.MOTOR_TAU = lat, mot; sim.NOISE.update({k: v * nz for k, v in NZ.items()})
+    for k in JOINT: JOINT[k] = (JOINT[k][0], LIM[k] * tq) + JOINT[k][2:]
+    try: rec, _, fall = fast.run(sd, True)
+    finally:
+        for k in JOINT: JOINT[k] = (JOINT[k][0], LIM[k]) + JOINT[k][2:]
+        sim.LATENCY, sim.MOTOR_TAU = .001, .001; sim.NOISE.update(NZ)
+    if fall is not None: return 3 + 2 * (1 - fall / 12)
+    a, b = [x for x in rec if x["t"] >= 9.5][0], rec[-1]; q = (b["com"][0] - a["com"][0]) / (b["t"] - a["t"]) / vt
+    return min(3.0, 3 * max(0, .75 - q) + 3 * max(0, q - 1.4))
+
+
+def nominal(gait, vt, sd):
+    rec, sat, fall = fast.run(sd, False)
+    if fall is not None: return 40 - fall, None
+    late = [x for x in rec if x["t"] >= 8]; vl = (late[-1]["com"][0] - late[0]["com"][0]) / (late[-1]["t"] - late[0]["t"])
+    if not .6 * vt < vl < 1.5 * vt: return 20 + min(8, 5 * abs(vl - vt) / vt), None
+    try: pen, g, v, fl = opt2.penalty(rec, gait, vt)
+    except Exception: return 28, None
+    c = opt.cot(rec); s = c + pen + 6 * max(0, abs(vl - vt) - .05) + 50 * max(0, sat - .01)
+    return s, dict(g, v=v, vlate=vl, flight=fl, cot=c, rec=opt.recovery(rec), sat=sat)
+
+
+def f(a):
+    P, gait, vt, cut, full = (*a, False)[:5]; sim.P.clear(); sim.P.update(P); n = [nominal(gait, vt, 0)]
+    if n[0][0] < cut: n.append(nominal(gait, vt, 1))
+    s = max(x[0] for x in n)
+    if s >= cut: return s + 8, None, None          # 나머지 시험을 해도 이길 수 없음
+    h = []
+    for c in (CONDS if full else CONDS[::2]):      # 탐색 중에는 조건마다 씨앗 하나, 확인(check3.py) 때는 둘 다
+        h.append(round(cond(c, gait, vt), 2))
+        if s + sum(h) > cut: return s + sum(h) + 4, None, None
+    return s + 1.0 * sum(h), n[0][1], h
+
+
+def vec(P): return np.array([float(opt.get(P, s[0])) for s in SP])
+def par(P0, x):
+    Q = copy.deepcopy(P0)
+    for s, v in zip(SP, x): opt.put(Q, s[0], float(v))
+    return Q
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    for k in ("tag", "gait", "start"): ap.add_argument("--" + k)
+    ap.add_argument("--v", type=float); ap.add_argument("--sec", type=float, default=500); ap.add_argument("--procs", type=int, default=2); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--sigma", type=float, default=.5); ap.add_argument("--full", action="store_true")
+    A = ap.parse_args(); rng = np.random.default_rng(A.seed); T0 = time.time(); starts = [opt2.load(x) for x in A.start.split(",")]
+    with Pool(A.procs) as pool:
+        r = pool.map(f, [(p, A.gait, A.v, 1e9, A.full) for p in starts]); i = int(np.argmin([x[0] for x in r])); best, bs, info = starts[i], r[i][0], r[i]
+        print("start", [round(x[0], 2) for x in r], info[2], flush=True)
+        n = len(SP); lam = 20; mu = 10; w = np.log(mu + .5) - np.log(np.arange(1, mu + 1)); w /= w.sum(); me = 1 / (w ** 2).sum()
+        cc = (4 + me / n) / (n + 4 + 2 * me / n); cs = (me + 2) / (n + me + 5); c1 = 2 / ((n + 1.3) ** 2 + me); cm = min(1 - c1, 2 * (me - 2 + 1 / me) / ((n + 2) ** 2 + me)); ds = 1 + cs; chi = n ** .5 * (1 - 1 / (4 * n) + 1 / (21 * n * n))
+        m = vec(best) / SC; C = np.eye(n); pc = np.zeros(n); ps = np.zeros(n); sg = A.sigma; g = 0
+        while time.time() - T0 < A.sec:
+            ev, B = np.linalg.eigh(C); D = np.sqrt(np.maximum(ev, 1e-12)); Y = (rng.standard_normal((lam, n)) * D) @ B.T
+            X = np.clip((m + sg * Y) * SC, LO, HI); Y = (X / SC - m) / sg; X[-1] = X[-1] if g % 5 else vec(best)
+            if not g % 5: Y[-1] = (X[-1] / SC - m) / sg
+            K = [par(best, x) for x in X]; R = pool.map(f, [(k, A.gait, A.v, bs + 5, A.full) for k in K], chunksize=1); o = np.argsort([x[0] for x in R])
+            if R[o[0]][0] < bs - 1e-9: bs, best, info = R[o[0]][0], K[o[0]], R[o[0]]; json.dump(best, open(f"opt3_{A.tag}.json", "w"))
+            yw = w @ Y[o[:mu]]; m = m + sg * yw; ps = (1 - cs) * ps + (cs * (2 - cs) * me) ** .5 * (B @ ((B.T @ yw) / D)); hs = np.linalg.norm(ps) / (1 - (1 - cs) ** (2 * (g + 1))) ** .5 < (1.4 + 2 / (n + 1)) * chi
+            pc = (1 - cc) * pc + hs * (cc * (2 - cc) * me) ** .5 * yw; C = (1 - c1 - cm) * C + c1 * np.outer(pc, pc) + cm * (Y[o[:mu]].T * w) @ Y[o[:mu]]; sg = min(1.5, sg * np.exp((cs / ds) * (np.linalg.norm(ps) / chi - 1))); g += 1
+            if g % 5 == 0: print(f"{time.time()-T0:.0f}s g{g} best {bs:.2f} med {R[o[lam//2]][0]:.2f} sg {sg:.2f}", {k: round(v, 2) for k, v in (info[1] or {}).items()}, info[2], flush=True)
+    print("END", g, bs)

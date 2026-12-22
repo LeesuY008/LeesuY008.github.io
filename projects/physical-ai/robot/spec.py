@@ -1,7 +1,7 @@
 """시뮬레이션 결과로 실제 로봇 요구 사양을 뽑는다 → robot_spec.json
 
 1) 관절별 최대·평균(RMS) 토크, 최대 각속도, 최대 출력, 토크-속도 점
-2) 하드웨어 한계 시험: 제어 지연, 모터 토크 한계, 센서 잡음을 바꿔 가며 넘어지는지
+2) 하드웨어 한계 시험: 제어 지연, 모터 토크 한계, 센서 잡음을 바꿔 가며 계속 걷는지(멈춰 서도 실패)
 3) 크기 바꾸기(프루드 상사): 사람 크기 결과를 작은 로봇으로 옮긴 값
 """
 import copy
@@ -42,8 +42,21 @@ def requirements(rec):
 LIM0 = {k: JOINT[k][1] for k in JOINT}     # 원래 토크 한계 (시험마다 여기서 다시 시작)
 
 
+def keeps_walking(rec, fall, v0):
+    """넘어지지 않고 마지막 2.5초를 기준 속도(v0, 보통 조건·안 밀었을 때)의 75~140%로 걷는지. 제자리에 멈춰 선 것은 통과가 아니다."""
+    if fall is not None:
+        return False
+    a = next(r for r in rec if r["t"] >= sim.T_END - 2.5); b = rec[-1]
+    return 0.75 * v0 <= (b["com"][0] - a["com"][0]) / (b["t"] - a["t"]) <= 1.4 * v0
+
+
+def steady(rec):
+    r = [x for x in rec if x["t"] >= 2]
+    return (r[-1]["com"][0] - r[0]["com"][0]) / (r[-1]["t"] - r[0]["t"])
+
+
 def trial(args):
-    kind, val, P = args
+    kind, val, P, v0 = args
     s = sim
     s.P.clear(); s.P.update(P)
     s.LATENCY, s.MOTOR_TAU = 0.001, 0.001
@@ -63,8 +76,8 @@ def trial(args):
             JOINT[k] = (JOINT[k][0], lim0[k] * val) + JOINT[k][2:]
     ok = 0
     for seed in range(3):
-        _, _, fall, _, _ = s.run("fb", seed=seed, t_end=12)
-        ok += fall is None
+        r_, _, fall, _, _ = s.run("fb", seed=seed, t_end=12)
+        ok += keeps_walking(r_, fall, v0)
     return kind, val, ok
 
 
@@ -96,17 +109,18 @@ if __name__ == "__main__":
     json.dump(dict(fb=rec, open=rec_o, fall_fb=fall, fall_open=fall_o, fall_same=fall_same, steps=steps,
                    push=[sim.PUSH_T, sim.PUSH_F * sim.PUSH_DT], fps=sim.FPS, params=sim.P), open(os.path.join(OUT, "sim_out.json"), "w"))
     req = requirements(rec)
+    v0 = steady(sim.run("fb", seed=0, push=False)[0])
     trials = ([("latency", v) for v in (0.001, 0.004, 0.01, 0.012, 0.015, 0.02)] +
               [("motor", v) for v in (0.001, 0.004, 0.01, 0.02)] +
               [("noise", v) for v in (1, 3, 10, 30)] +
               [("torque", v) for v in (1.0, 0.9, 0.8, 0.7, 0.6)])
     with Pool(10) as p:
-        tr = p.map(trial, [(k, v, dict(sim.P)) for k, v in trials])
+        tr = p.map(trial, [(k, v, dict(sim.P), v0) for k, v in trials])
     push = []
     for F in (200, 420, 500, 600, 700, 800):
         sim.PUSH_F = F
-        _, _, f, _, _ = sim.run("fb", seed=0)
-        push.append([F * sim.PUSH_DT, f is None])
+        r_, _, f, _, _ = sim.run("fb", seed=0)
+        push.append([F * sim.PUSH_DT, keeps_walking(r_, f, v0)])
     sim.PUSH_F = 420
     dist = rec[-1]["com"][0] - rec[0]["com"][0]
     spec = dict(

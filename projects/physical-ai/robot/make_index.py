@@ -2,6 +2,7 @@
   python make_index.py <site g 폴더> w3:walk:3 w4:walk:4 ... r9:run:9"""
 import sys, json, os
 import sim, opt, opt2
+from biped import MASS
 
 out, items = sys.argv[1], sys.argv[2:]
 gaits = []
@@ -12,7 +13,7 @@ for it in items:
     rec, *_ = sim.run("fb", seed=0, push=False)
     g = opt.gait(rec); v, flight = opt2.measure(rec)
     r = [x for x in rec if x["t"] >= 2.0]
-    peak = max(max(x["grf"]["L"][1], x["grf"]["R"][1]) for x in r) / (70 * 9.81)
+    peak = max(max(x["grf"]["L"][1], x["grf"]["R"][1]) for x in r) / (MASS * 9.81)
     double = sum(x["grf"]["L"][1] > 30 and x["grf"]["R"][1] > 30 for x in r) / len(r)
     gaits.append({"id": gid, "kind": kind, "kmh": float(kmh), "v": round(v, 3),
                   "cot": round(opt.cot(rec), 2), "rec": round(float(opt.recovery(rec)), 2),

@@ -14,7 +14,7 @@ import numpy as np
 from biped import mjcf, JOINT, MASS
 
 DT_CTRL = 0.001
-LATENCY = 0.001          # 센서→명령 지연 1 ms (10 ms까지 늘 버티고 20 ms에서 넘어짐: robot_spec.json)
+LATENCY = 0.001          # 센서→명령 지연 1 ms (버티는 한계는 robot_spec.json)
 MOTOR_TAU = 0.001        # 모터 전류 루프 1차 지연 1 ms
 NOISE = dict(q=0.0005, dq=0.01, pitch=0.003, gyro=0.01, vcom=0.02)
 PUSH_T, PUSH_F, PUSH_DT = 7.0, 420.0, 0.1   # 42 N·s
@@ -22,27 +22,27 @@ T_END, FPS = 12.0, 30
 
 # 걸음 상태 기계: 0 = 흔들다리 들기(시간), 1 = 흔들다리 내리기(발이 닿을 때까지)
 P = dict(
-    # 기본 걸음: 걷기 4 km/h (opt2.py --tag w4n). 속도별·뛰기 값은 사이트 g/<id>/params.json.
+    # 기본 걸음: 걷기 4 km/h, 더미 설계 무게 67.1 kg (opt3.py). 속도별·뛰기 값은 사이트 g/<id>/params.json.
     # 찾은 순서: 회수율 5% → 50% (opt.py), 이동 비용 3.2 → 1.0, 사람 같은 걸음(무릎 펴기),
-    # 그다음 opt2.py로 목표 속도 유지 + 실제 로봇 조건(지연·모터 응답 12 ms, 잡음 10배, 밀기) + 착지 충격 2.5배 이하.
-    dt0=0.242,
-    swh=(0.71, -0.156),
-    swk=(-1.467, -0.02),
-    swa=(0.351, 0.21),
-    stk=(-0.098, -0.218),
-    sta=(0.143, -0.367),
-    cd=(0.831, 0.44),
-    cv=(0.316, 0.252),
-    torso=-0.049,
-    smooth=0.099,
+    # 그다음 opt3.py로 목표 속도 유지 + 실제 로봇 조건(지연·모터 응답 12 ms, 잡음 10배, 밀기) + 착지 충격 2.5배 이하.
+    dt0=0.333,
+    swh=(0.641, -0.051),
+    swk=(-1.515, -0.069),
+    swa=(0.347, 0.265),
+    stk=(-0.086, -0.241),
+    sta=(0.244, -0.394),
+    cd=(0.856, 0.214),
+    cv=(0.366, 0.16),
+    torso=-0.027,
+    smooth=0.098,
     kp=dict(hip=360, knee=300, ankle=250, torso=1400),
     kd=dict(hip=36, knee=24, ankle=20, torso=140),
-    gs=dict(hip=0.401, knee=1.685, ankle=1.5, torso=0.984),
-    ksw=(0.465, 1.176),
-    kst=(148.808, 250.0),
-    po=38.895,
-    kstk=(0.965, 1.132),
-    vx0=0.936,
+    gs=dict(hip=0.491, knee=1.408, ankle=1.356, torso=1.037),
+    ksw=(0.621, 1.155),
+    kst=(173.79, 226.972),
+    po=31.086,
+    kstk=(0.574, 1.202),
+    vx0=1.087,
 )
 
 
@@ -59,6 +59,8 @@ class Robot:
         self.geom = {g: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, g) for g in ["Lheel", "Ltoe", "Rheel", "Rtoe", "floor"]}
         self.body = {b: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b) for b in ["hat", "Lthigh", "Lshank", "Lfoot", "Rthigh", "Rshank", "Rfoot"]}
         self.hat = self.body["hat"]
+        self.jac = np.zeros((3, m.nv))
+        self.foot_of = {self.geom[g]: g[0] for g in ("Lheel", "Ltoe", "Rheel", "Rtoe")}
 
     def reset(self, vx=1.1):
         d, q = self.d, self.qadr
@@ -80,7 +82,7 @@ class Robot:
         for i in range(self.d.ncon):
             c = self.d.contact[i]
             g = c.geom2 if c.geom1 == self.geom["floor"] else c.geom1
-            side = "L" if g in (self.geom["Lheel"], self.geom["Ltoe"]) else "R" if g in (self.geom["Rheel"], self.geom["Rtoe"]) else None
+            side = self.foot_of.get(g)
             if side is None:
                 continue
             mujoco.mj_contactForce(self.m, self.d, i, f6)
@@ -92,20 +94,16 @@ class Robot:
         return F
 
     def com(self):
+        # 몸 전체 = hat 아래 전부. 한 번에 구한다(몸마다 따로 더하던 것과 같은 값)
         m, d = self.m, self.d
-        tot = m.body_mass[1:].sum()
-        p = (m.body_mass[1:, None] * d.xipos[1:]).sum(0) / tot
-        v = np.zeros(3)
-        jac = np.zeros((3, m.nv))
-        for b in range(1, m.nbody):
-            mujoco.mj_jacBodyCom(m, d, jac, None, b)
-            v += m.body_mass[b] * jac @ d.qvel
-        return p, v / tot
+        mujoco.mj_jacSubtreeCom(m, d, self.jac, self.hat)
+        return d.subtree_com[self.hat].copy(), self.jac @ d.qvel
 
     def true_state(self):
         d, q, v = self.d, self.qadr, self.vadr
-        st = {n: d.qpos[q[n]] for n in q}
-        st.update({"d" + n: d.qvel[v[n]] for n in v})
+        qp, qv = d.qpos.tolist(), d.qvel.tolist()
+        st = {n: qp[i] for n, i in q.items()}
+        st.update({"d" + n: qv[i] for n, i in v.items()})
         p, vc = self.com()
         st["comx"], st["vcom"] = p[0], vc[0]
         st["ankle"] = {s: d.xpos[self.body[s + "foot"]][0] for s in "LR"}
@@ -192,7 +190,7 @@ def gantry(r, t, z0, phi0):
     d.qfrc_applied[v["rooty"]] += w * (3000 * (phi0 - d.qpos[q["rooty"]]) - 300 * d.qvel[v["rooty"]])
 
 
-def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose=False, start=None, kick=0.0):
+def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose=False, start=None, kick=0.0, stop=False):
     """mode='fb' 되먹임, mode='open' 기록된 모터 명령을 그대로 재생.
     start: 되먹임 실행이 0초에 남긴 상태(재생은 같은 자세·속도에서 출발), kick: 재생 출발 속도에 더할 차이(m/s)."""
     r = Robot(seed)
@@ -231,17 +229,18 @@ def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose
             contact = {s: F[s][1] > 30 for s in "LR"}
             if mode == "fb":
                 st = r.true_state()
-                n = r.rng.normal
-                for j in names:
-                    st[j] += n(0, NOISE["q"]); st["d" + j] += n(0, NOISE["dq"])
-                st["rooty"] += n(0, NOISE["pitch"]); st["drooty"] += n(0, NOISE["gyro"])
-                st["vcom"] += n(0, NOISE["vcom"])
+                n = r.rng.standard_normal(2 * len(names) + 3).tolist()
+                nq, nd = NOISE["q"], NOISE["dq"]
+                for i_, j in enumerate(names):
+                    st[j] += nq * n[2 * i_]; st["d" + j] += nd * n[2 * i_ + 1]
+                st["rooty"] += NOISE["pitch"] * n[-3]; st["drooty"] += NOISE["gyro"] * n[-2]
+                st["vcom"] += NOISE["vcom"] * n[-1]
                 delay.append((st, dict(contact)))
                 s_d, c_d = delay[0]
                 tau = ctrl(s_d, c_d, DT_CTRL)
                 for j in names:
                     lim = JOINT[j[1:]][1]
-                    cmd[j] = float(np.clip(tau[j], -lim, lim))
+                    cmd[j] = min(lim, max(-lim, float(tau[j])))
                 if t >= -1e-9:
                     cmds.append(dict(cmd))
             else:
@@ -249,7 +248,7 @@ def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose
                 cmd = replay[k]
         for j in names:                      # 모터 전류 루프 지연
             applied[j] += alpha * (cmd[j] - applied[j])
-            d.ctrl[r.act[j]] = applied[j]
+        d.ctrl[:] = [applied[j] for j in names]          # names = 구동기 순서
         d.xfrc_applied[hat_id] = 0
         d.qfrc_applied[:] = 0
         gantry(r, t, z0, P["torso"])
@@ -260,6 +259,8 @@ def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose
             continue
         if fall_t is None and (d.xpos[hat_id][2] < 0.6 or abs(d.qpos[r.qadr["rooty"]]) > 0.9):
             fall_t = t
+            if stop:                      # 탐색 중에는 넘어지면 바로 끝낸다
+                break
         if t + 1e-9 >= next_log:
             next_log += 1 / FPS
             rec.append(snapshot(r, t, ctrl if mode == "fb" else None, applied))
