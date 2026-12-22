@@ -124,7 +124,7 @@ td small{color:var(--mute)}
 .jb i{position:absolute;top:0;bottom:0;border-radius:2px}
 .jb::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#5c7672}
 .ramp{margin-top:10px;font-size:11.5px;color:var(--mute)}
-.ramp .rb{height:8px;border-radius:4px;background:linear-gradient(90deg,#4cc9f0,#9fb5b0 50%,#ff9f43);margin:3px 0}
+.ramp .rb{height:8px;border-radius:4px;background:linear-gradient(90deg,#2fa8f0,#dcc6a0 50%,#ff7a1a);margin:3px 0}
 .ramp .rl{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
 .ramp p{margin:6px 0 0;line-height:1.45}
 .trow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0;font-size:12.5px}
@@ -173,10 +173,10 @@ td small{color:var(--mute)}
     <div class="whole" id="whole"></div>
     <div class="bgrid" id="bgrid">
       <svg viewBox="0 0 62 296" aria-hidden="true">
-        <circle cx="31" cy="12" r="9" fill="#9fb5b0"/>
-        <line x1="31" y1="24" x2="31" y2="111" stroke="#9fb5b0" stroke-width="7" stroke-linecap="round"/>
-        <line x1="12" y1="37" x2="50" y2="37" stroke="#9fb5b0" stroke-width="4" stroke-linecap="round"/>
-        <line x1="20" y1="111" x2="42" y2="111" stroke="#9fb5b0" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="31" cy="12" r="9" fill="#dcc6a0"/>
+        <line x1="31" y1="24" x2="31" y2="111" stroke="#dcc6a0" stroke-width="7" stroke-linecap="round"/>
+        <line x1="12" y1="37" x2="50" y2="37" stroke="#dcc6a0" stroke-width="4" stroke-linecap="round"/>
+        <line x1="20" y1="111" x2="42" y2="111" stroke="#dcc6a0" stroke-width="5" stroke-linecap="round"/>
         <line data-seg="Luarm" x1="12" y1="37" x2="6" y2="86" stroke-width="5" stroke-linecap="round"/>
         <line data-seg="Ruarm" x1="50" y1="37" x2="56" y2="86" stroke-width="5" stroke-linecap="round"/>
         <line data-seg="Lthigh" x1="20" y1="111" x2="19" y2="185" stroke-width="7" stroke-linecap="round"/>
@@ -273,12 +273,14 @@ td small{color:var(--mute)}
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=9';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=9';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=10';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=10';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=9';
+const VER = 'v=10';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
@@ -346,6 +348,10 @@ stage.append(labels.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0f2226');
 scene.fog = new THREE.Fog('#0f2226', 14, 34);
+// 알루미늄·볼트에 비칠 실내 조명
+const pmrem = new THREE.PMREMGenerator(renderer);
+const ENV = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+pmrem.dispose();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -356,6 +362,7 @@ scene.add(new THREE.HemisphereLight('#cfe9e2', '#1d3a3a', 1.1));
 const sun = new THREE.DirectionalLight('#ffffff', 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.012; sun.shadow.bias = -0.0004;   // 매끈한 외피에 생기는 줄무늬 그림자 방지
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 30 });
 scene.add(sun, sun.target);
 
@@ -366,10 +373,14 @@ function updateOffset() {
   const lw = !bm.hidden && w > 860 ? bm.offsetWidth + 12 : 0;
   const d = lw - pw;                     // 왼쪽 카드와 오른쪽 패널을 뺀 공간 가운데에 인형을 둔다
   if (w <= 860) {                        // 휴대폰: 아래 카드·패널 위쪽 공간 가운데에 인형을 둔다
-    const ov = [bm, panel].filter((e) => !e.hidden).map((e) => e.offsetHeight)[0] || 0;
-    const bh = ov ? ov + $('.bar').offsetHeight * 0.6 : 0;
+    const card = [bm, panel].filter((e) => !e.hidden)[0];
+    const top = (card || $('.bar')).getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const head = 60, bh = Math.max(0, h - head - top);
     if (bh) camera.setViewOffset(w, h + bh, 0, bh, w, h); else camera.clearViewOffset();
-  } else if (d > 0) camera.setViewOffset(w + d, h, 0, 0, w, h);
+    // 머리부터 발끝까지(이름표 포함 약 2.6 m)가 카드 위 빈 공간에 들어오게 넓게 본다
+    const dist = 4.5 * 2.7, pxPerM = (h + bh) / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    camera.zoom = THREE.MathUtils.clamp((top - head) / 2.6 / pxPerM, 0.35, 1);
+  } else if ((camera.zoom = 1, d > 0)) camera.setViewOffset(w + d, h, 0, 0, w, h);
   else if (d < 0) camera.setViewOffset(w - d, h, -d, 0, w, h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
@@ -538,7 +549,7 @@ const lastPelvis = new THREE.Vector3();
 /* 몸 색칠: 각 조각을 움직이는 관절의 일률(W)로 칠한다 */
 const TINT = [];
 const PART_JOINT = { thigh: 'hip', shin: 'knee', foot: 'ankle', knee_j: 'knee', uarm: 'sho', farm: 'sho', hand: 'sho', sho: 'sho' };
-const C_POS = new THREE.Color('#ff9f43'), C_NEG = new THREE.Color('#4cc9f0'), C_MID = new THREE.Color('#9fb5b0');
+const C_POS = new THREE.Color('#ff7a1a'), C_NEG = new THREE.Color('#2fa8f0'), C_MID = new THREE.Color('#dcc6a0');
 const P_MAX = 120;
 let hlJoint = null;
 function jointOf(name) {
@@ -570,14 +581,14 @@ function tintBody(r) {
 }
 const L = {};
 
-new GLTFLoader().load(`${GDIR}walk3d.glb?${VER}`, (g) => {
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(`${GDIR}walk3d.glb?${VER}`, (g) => {
   const root = g.scene;
   root.traverse((o) => {
     if (!o.isMesh) return;
     const flat = /^(ground|lane|tick|rec|m_)/.test(o.name);
     o.castShadow = !flat; o.receiveShadow = true;
     if (/^(ground|lane)/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; groundMats.push(o.material); }
-    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; o.userData.base = o.material.color.clone(); o.userData.tint = o.material.name.startsWith('tint'); TINT.push(o); }
+    if (/^(open|fb)_/.test(o.name)) { o.material = o.material.clone(); o.material.transparent = true; o.userData.base = o.material.color.clone(); o.userData.tint = o.material.name.startsWith('tint'); o.material.envMap = ENV; o.material.envMapIntensity = o.material.metalness > 0.4 ? 0.9 : 0.35; TINT.push(o); }
   });
   scene.add(root);
   fbPelvis = root.getObjectByName('fb_pelvis');
