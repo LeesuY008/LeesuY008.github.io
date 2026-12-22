@@ -8,22 +8,22 @@
       <joint name="rootx" type="slide" axis="1 0 0"/>
       <joint name="rootz" type="slide" axis="0 0 1"/>
       <joint name="rooty" type="hinge" axis="0 -1 0"/>
-      <inertial pos="-0.0112 0 0.2741" mass="38.7671" diaginertia="1.54497 1.54497 1.54497"/>
+      <inertial pos="-0.0124 0 0.2837" mass="38.2968" diaginertia="1.46035 1.46035 1.46035"/>
       <geom type="capsule" fromto="0 0 0.05 0 0 0.55" size="0.13" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <geom type="sphere" pos="0 0 0.6900000000000001" size="0.11" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <site name="imu" pos="0 0 0.25"/>
       
       <body name="Lthigh" pos="0 0.09 0">
-        <joint name="Lhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.3" damping="1.0" frictionloss="0.5"/>
-        <inertial pos="0.0004 0 -0.2717" mass="7.4123" diaginertia="0.24806 0.24806 0.24806"/>
+        <joint name="Lhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.516" damping="1.0" frictionloss="3.8"/>
+        <inertial pos="0.0003 0 -0.2602" mass="6.3816" diaginertia="0.19876 0.19876 0.19876"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
         <body name="Lshank" pos="0 0 -0.45">
-          <joint name="Lknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.25" damping="1.0" frictionloss="0.5"/>
-          <inertial pos="-0.0006 0 -0.2269" mass="5.0781" diaginertia="0.17081 0.17081 0.17081"/>
+          <joint name="Lknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
+          <inertial pos="-0.0005 0 -0.2471" mass="4.7627" diaginertia="0.14785 0.14785 0.14785"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.370" size="0.05" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
           <body name="Lfoot" pos="0 0 -0.45">
-            <joint name="Lankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.15" damping="1.0" frictionloss="0.5"/>
-            <inertial pos="0.0327 0 -0.0277" mass="1.6914" diaginertia="0.00693 0.00693 0.00693"/>
+            <joint name="Lankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
+            <inertial pos="0.0356 0 -0.0308" mass="1.6969" diaginertia="0.00725 0.00725 0.00725"/>
             <geom name="Lheel" type="sphere" contype="0" conaffinity="1" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <geom name="Ltoe" type="sphere" contype="0" conaffinity="1" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <site name="Lsole" pos="0.065 0 -0.07"/>
@@ -32,16 +32,16 @@
       </body>
       
       <body name="Rthigh" pos="0 -0.09 0">
-        <joint name="Rhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.3" damping="1.0" frictionloss="0.5"/>
-        <inertial pos="0.0004 0 -0.2717" mass="7.4123" diaginertia="0.24806 0.24806 0.24806"/>
+        <joint name="Rhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.516" damping="1.0" frictionloss="3.8"/>
+        <inertial pos="0.0003 0 -0.2602" mass="6.3816" diaginertia="0.19876 0.19876 0.19876"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
         <body name="Rshank" pos="0 0 -0.45">
-          <joint name="Rknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.25" damping="1.0" frictionloss="0.5"/>
-          <inertial pos="-0.0006 0 -0.2269" mass="5.0781" diaginertia="0.17081 0.17081 0.17081"/>
+          <joint name="Rknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
+          <inertial pos="-0.0005 0 -0.2471" mass="4.7627" diaginertia="0.14785 0.14785 0.14785"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.370" size="0.05" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
           <body name="Rfoot" pos="0 0 -0.45">
-            <joint name="Rankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.15" damping="1.0" frictionloss="0.5"/>
-            <inertial pos="0.0327 0 -0.0277" mass="1.6914" diaginertia="0.00693 0.00693 0.00693"/>
+            <joint name="Rankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
+            <inertial pos="0.0356 0 -0.0308" mass="1.6969" diaginertia="0.00725 0.00725 0.00725"/>
             <geom name="Rheel" type="sphere" contype="0" conaffinity="1" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <geom name="Rtoe" type="sphere" contype="0" conaffinity="1" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <site name="Rsole" pos="0.065 0 -0.07"/>
@@ -51,12 +51,12 @@
     </body>
   </worldbody>
   <actuator>
-    <motor name="Lhip_m" joint="Lhip" ctrlrange="-250 250" ctrllimited="true"/>
-    <motor name="Lknee_m" joint="Lknee" ctrlrange="-250 250" ctrllimited="true"/>
-    <motor name="Lankle_m" joint="Lankle" ctrlrange="-200 200" ctrllimited="true"/>
-    <motor name="Rhip_m" joint="Rhip" ctrlrange="-250 250" ctrllimited="true"/>
-    <motor name="Rknee_m" joint="Rknee" ctrlrange="-250 250" ctrllimited="true"/>
-    <motor name="Rankle_m" joint="Rankle" ctrlrange="-200 200" ctrllimited="true"/>
+    <motor name="Lhip_m" joint="Lhip" ctrlrange="-320.0 320.0" ctrllimited="true"/>
+    <motor name="Lknee_m" joint="Lknee" ctrlrange="-170.0 170.0" ctrllimited="true"/>
+    <motor name="Lankle_m" joint="Lankle" ctrlrange="-170.0 170.0" ctrllimited="true"/>
+    <motor name="Rhip_m" joint="Rhip" ctrlrange="-320.0 320.0" ctrllimited="true"/>
+    <motor name="Rknee_m" joint="Rknee" ctrlrange="-170.0 170.0" ctrllimited="true"/>
+    <motor name="Rankle_m" joint="Rankle" ctrlrange="-170.0 170.0" ctrllimited="true"/>
   </actuator>
   <sensor>
     <framequat name="imu_quat" objtype="site" objname="imu"/>

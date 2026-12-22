@@ -10,6 +10,7 @@ from multiprocessing import Pool
 
 import numpy as np
 
+import biped
 import sim
 from biped import JOINT, MASS, SEG, ANKLE_H
 
@@ -131,6 +132,12 @@ if __name__ == "__main__":
         scale={str(l): froude(req, l) for l in (0.5, 0.3)},
         scale_mass={str(l): round(MASS * l ** 3, 1) for l in (0.5, 0.3)},
     )
+    if biped.MOTORS != "none":
+        import motors
+        spec["motors"] = {}
+        for k, n in zip(("hip", "knee", "ankle"), biped.MOTORS.split(",")):
+            m = motors.M[n]; h = motors.hold(n, req[k]["rms_torque"])
+            spec["motors"][k] = dict(name=m["name"], N=m["N"], kg=m["kg"], rated=m["rated"], peak=m["peak"], rpm0=m["curve"][-1][0], curve=m["curve"], hold=h)
     v_steady = [r for r in rec if r["t"] >= 2]
     spec["speed_steady"] = round((v_steady[-1]["com"][0] - v_steady[0]["com"][0]) / (v_steady[-1]["t"] - v_steady[0]["t"]), 2)
     json.dump(spec, open(os.path.join(OUT, "robot_spec.json"), "w"), ensure_ascii=False)

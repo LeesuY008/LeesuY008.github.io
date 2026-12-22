@@ -11,7 +11,7 @@ from collections import deque
 import mujoco
 import numpy as np
 
-from biped import mjcf, JOINT, MASS
+from biped import mjcf, JOINT, MASS, torque_limit
 
 DT_CTRL = 0.001
 LATENCY = 0.001          # 센서→명령 지연 1 ms (버티는 한계는 robot_spec.json)
@@ -117,6 +117,7 @@ class Controller:
         self.p = p
         self.stance, self.state, self.t_state = "L", 0, 0.0
         self.steps = 0
+        self.air = False          # 뛰기: 디딤 발이 떨어진 뒤(체공)인지
 
     def __call__(self, s, contact, dt):
         p = self.p
@@ -129,6 +130,13 @@ class Controller:
             self.steps += 1
             st, sw = sw, st
         k = self.state
+        # 빠른 뛰기(air): 디딤 발이 땅에서 떨어지면 다음 착지를 기다리지 않고 바로 뒷다리를 접어 앞으로 가져온다
+        ar = p.get("air")
+        if k == 0 or ar is None:
+            self.air = False
+        elif not contact[st] and not self.air:
+            self.air = True
+            self.tgt["ah"] = s["rooty"] + s[st + "hip"]
         dx = s["comx"] - s["ankle"][st]
         tau = {}
         # 이득 배율(gs): 관절을 덜 뻣뻣하게 하면 모터가 서로 버티느라 쓰는 일이 줄어든다
@@ -138,13 +146,14 @@ class Controller:
         # 목표 각도는 상태가 바뀔 때 계단처럼 튀지 않도록 1차 필터로 부드럽게 따라간다(시상수 p["smooth"])
         raw = {
             "swh": p["swh"][k] + p["cd"][k] * dx + p["cv"][k] * s["vcom"],
-            sw + "knee": p["swk"][k], st + "knee": p["stk"][k],
+            sw + "knee": p["swk"][k], st + "knee": ar[1] if self.air else p["stk"][k],
             sw + "ankle": p["swa"][k], st + "ankle": p["sta"][k],
         }
         if not hasattr(self, "tgt") or self.tgt.get("_st") != st:
             prev = getattr(self, "tgt", {})
             # 디딤이 바뀌면 각 관절의 현재 각을 출발점으로 삼는다
             self.tgt = {"_st": st, "swh": s["rooty"] + s[sw + "hip"]}
+            self.tgt["ah"] = s["rooty"] + s[st + "hip"]
             for j in (sw + "knee", st + "knee", sw + "ankle", st + "ankle"):
                 self.tgt[j] = s[j]
         a = min(1.0, dt / p["smooth"])
@@ -173,6 +182,12 @@ class Controller:
         # 몸통: 원하는 숙임을 만드는 토크를 디딤 엉덩이가 낸다 (τ_디딤 = −τ_몸통 − τ_흔들)
         t_torso = kp["torso"] * (p["torso"] - s["rooty"]) - kd["torso"] * s["drooty"]
         tau[st + "hip"] = -t_torso - tau[sw + "hip"]
+        if self.air:
+            self.tgt["ah"] += a * (ar[0] - self.tgt["ah"])
+            tau[st + "hip"] = kp["hip"] * (self.tgt["ah"] - s["rooty"] - s[st + "hip"]) - kd["hip"] * (s["drooty"] + s["d" + st + "hip"])
+            tau[st + "ankle"] -= p.get("po", 0.0)
+        elif k == 1:
+            tau[st + "knee"] += p.get("kf", 0.0)      # 디딤 끝에 무릎을 펴며 땅을 차는 힘
         return tau
 
 
@@ -239,8 +254,7 @@ def run(mode="fb", seed=0, replay=None, vx=None, push=True, t_end=T_END, verbose
                 s_d, c_d = delay[0]
                 tau = ctrl(s_d, c_d, DT_CTRL)
                 for j in names:
-                    lim = JOINT[j[1:]][1]
-                    cmd[j] = min(lim, max(-lim, float(tau[j])))
+                    cmd[j] = torque_limit(j[1:], float(tau[j]), float(d.qvel[r.vadr[j]]))
                 if t >= -1e-9:
                     cmds.append(dict(cmd))
             else:

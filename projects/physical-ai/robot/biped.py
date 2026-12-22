@@ -38,6 +38,27 @@ JOINT = {
     "knee":  ((-1.833, 0.0),          250,      0.25,    1.0,    0.5),
     "ankle": ((-0.611, 0.524),          200,      0.15,    1.0,    0.5),
 }
+CURVE = {}                    # 관절별 토크-속도 곡선. 비어 있으면 속도와 무관한 토크 한계
+# 기본은 설계에 넣은 실제 모터(엉덩이 X12-320, 무릎·발목 AKE90-8). 다른 조합은 환경변수 MOTORS=엉덩이,무릎,발목, 옛 가상 모터는 MOTORS=none
+MOTORS = os.environ.get("MOTORS") or DESIGN.get("real_motors", "none")
+if MOTORS != "none":
+    import motors
+    CURVE = motors.apply(MOTORS.split(","), JOINT, DESIGN)
+    MASS = DESIGN["total"]
+    SEG = {k: (DESIGN[k]["m"] / MASS, v[1]) for k, v in SEG.items()}
+
+
+def torque_limit(j, tau, om):
+    """관절 j가 각속도 om(rad/s)에서 낼 수 있는 토크로 자른다. 브레이크 방향은 최대 토크까지 낼 수 있다고 본다."""
+    lim = JOINT[j][1]
+    if j in CURVE and tau * om > 0:
+        w = abs(om) * 9.549296585513721; c = CURVE[j]; l = 0.0
+        for (a, x), (b, y) in zip(c, c[1:]):
+            if a <= w <= b:
+                l = x + (y - x) * (w - a) / (b - a); break
+        lim = min(lim, l)
+    return min(lim, max(-lim, tau))
+
 
 
 def seg_mass(k):

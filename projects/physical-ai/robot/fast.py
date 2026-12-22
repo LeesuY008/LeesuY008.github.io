@@ -1,11 +1,15 @@
 """sim.run("fb") 과 같은 계산을 C로 빠르게 (탐색용). 반환: 기록, 토크 한계 포화 비율, 넘어진 시각
 먼저 컴파일: MJ=$(python -c "import mujoco,os;print(os.path.dirname(mujoco.__file__))"); clang -O2 -shared -fPIC -I$MJ/include -o fast.dylib fast.c $MJ/libmujoco.*.dylib -Wl,-rpath,$MJ"""
 import ctypes as C, glob, os, numpy as np, mujoco, sim
-from biped import JOINT, MASS
+from biped import JOINT, MASS, CURVE
 _d = os.path.dirname(os.path.abspath(__file__)); L = C.CDLL(os.path.join(_d, "fast.dylib"))
 D = C.c_double; PD = np.ctypeslib.ndpointer(np.float64, flags="C"); PI = np.ctypeslib.ndpointer(np.int32, flags="C")
-L.run.argtypes = [C.c_void_p, C.c_void_p, PD, D, PI, PI, PI, PI, PD, PD, PD, C.c_int, D, D, D, D, C.c_int, D, D, D, C.c_int, PD, PI, C.POINTER(D), C.POINTER(D)]
+L.run.argtypes = [C.c_void_p, C.c_void_p, PD, D, PI, PI, PI, PI, PD, PD, PD, PD, C.c_int, D, D, D, D, C.c_int, D, D, D, C.c_int, PD, PI, C.POINTER(D), C.POINTER(D)]
 J6 = [s + k for s in "LR" for k in ("hip", "knee", "ankle")]; _R = None
+_cv = np.zeros(60)
+for _i, _k in enumerate(("hip", "knee", "ankle")):
+    if _k in CURVE: _p = np.array(CURVE[_k], float).ravel(); _cv[20 * _i:20 * _i + len(_p)] = _p
+    else: _cv[20 * _i] = -1
 
 
 def run(seed=0, push=True, t_end=12.0, stop=True):
@@ -14,12 +18,12 @@ def run(seed=0, push=True, t_end=12.0, stop=True):
     ks = ("hip", "knee", "ankle", "torso"); gs = p.get("gs", {}); ka = p["kp"]["ankle"]
     par = np.array([p["dt0"], *p["swh"], *p["swk"], *p["swa"], *p["stk"], *p["sta"], *p["cd"], *p["cv"], p["torso"], p["smooth"],
                     *[p["kp"][k] * gs.get(k, 1.0) for k in ks], *[p["kd"][k] * gs.get(k, 1.0) ** .5 for k in ks],
-                    *p.get("ksw", (1, 1)), *p.get("kst", (ka, ka)), p.get("po", 0.0), *p.get("kstk", (1, 1))], float)
+                    *p.get("ksw", (1, 1)), *p.get("kst", (ka, ka)), p.get("po", 0.0), *p.get("kstk", (1, 1)), float("air" in p), *p.get("air", (0, 0)), p.get("kf", 0.0)], float)
     N = int(round((t_end + sim.WARM) / r.m.opt.timestep)); noise = np.random.default_rng(seed).standard_normal((N, 15))
     names = J6 + ["rootx", "rootz", "rooty"]; cap = int(t_end * 30) + 5; rec = np.zeros((cap, 28)); st = np.zeros(cap + 1, np.int32); fall, sat = D(), D()
     n = L.run(r.m._address, r.d._address, par, ka, i32([r.qadr[k] for k in names]), i32([r.vadr[k] for k in names]),
               i32([r.geom[g] for g in ("Lheel", "Ltoe", "Rheel", "Rtoe", "floor")]), i32([r.body[b] for b in ("hat", "Lfoot", "Rfoot")]),
-              np.array([JOINT[j[1:]][1] for j in J6], float), noise, np.array([sim.NOISE[k] for k in ("q", "dq", "pitch", "gyro", "vcom")], float),
+              np.array([JOINT[j[1:]][1] for j in J6], float), _cv, noise, np.array([sim.NOISE[k] for k in ("q", "dq", "pitch", "gyro", "vcom")], float),
               int(round(sim.LATENCY / sim.DT_CTRL)), sim.MOTOR_TAU, MASS, sim.WARM, t_end, int(push), sim.PUSH_T, sim.PUSH_F, sim.PUSH_DT, int(stop), rec, st, C.byref(fall), C.byref(sat))
     out = []
     for a, s in zip(rec[:n].tolist(), st[1:n + 1].tolist()):

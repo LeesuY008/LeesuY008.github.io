@@ -1,15 +1,28 @@
 """걸음 찾기 3판: CMA-ES + C 시뮬레이션(fast.py). 나쁜 조건(밀기·지연 12 ms·모터 12 ms·잡음 10배)에서도 넘어지지 않고 *목표 속도로 계속 걸어야* 좋은 점수.
   python opt3.py --tag w4 --v 1.111 --gait walk --start a.json[,b.json] --sec 500 --procs 2 → opt3_<tag>.json"""
-import argparse, copy, json, time, numpy as np
+import argparse, copy, json, os, time, numpy as np
 from multiprocessing import Pool
-import sim, fast, opt, opt2
+import biped, sim, fast, opt, opt2
 from biped import JOINT
+RATED = {}
+if biped.MOTORS != "none":
+    import motors
+    RATED = {j: motors.M[n]["rated"] for j, n in zip(("hip", "knee", "ankle"), biped.MOTORS.split(","))}
 LIM = {k: v[1] for k, v in JOINT.items()}
+if os.environ.get("WIDE"):                          # 빠른 뛰기: 다리를 더 크게·빨리 휘두르고 몸을 더 숙일 수 있게 범위를 넓힌다
+    W = {("swh", 0): (.2, 1.3), ("swk", 0): (-1.8, -.6), ("cv", 0): (0, .7), ("cv", 1): (0, .7), ("dt0",): (.10, .4), ("torso",): (-.4, .05), ("smooth",): (.01, .15),
+         ("vx0",): (.6, 5), ("kst", 0): (5, 400), ("kst", 1): (5, 400), ("po",): (-160, 60), ("sta", 1): (-.6, .3), ("gs", "hip"): (.3, 3), ("gs", "ankle"): (.3, 2.5), ("gs", "torso"): (.4, 2.5)}
+    if os.environ["WIDE"] == "2": opt.SPACE += [(("air", 0), -.5, .6, .08), (("air", 1), -1.8, -.2, .08), (("kf",), -30, 200, 15)]
+    opt.SPACE[:] = [(p, *W.get(p, (a, b)), c) for p, a, b, c in opt.SPACE]
 SP = opt.SPACE; LO = np.array([s[1] for s in SP]); HI = np.array([s[2] for s in SP]); SC = np.array([s[3] for s in SP]); NZ = dict(sim.NOISE)
 # (이름, 지연, 모터 응답, 잡음 배율, 토크 한계 비율, 잡음 씨앗). 모두 7초에 42 N·s로 민다. 사양표(spec.py)는 씨앗 0~2를 쓰므로 여기서는 다른 씨앗을 쓴다
 CONDS = [("밀기", .001, .001, 1, 1, 11), ("지연12", .012, .001, 1, 1, 12), ("모터12", .001, .012, 1, 1, 13), ("잡음10", .001, .001, 10, 1, 14),
          ("지연5", .005, .001, 1, 1, 15), ("지연10", .010, .001, 1, 1, 16), ("토크85", .001, .001, 1, .85, 17), ("모터5", .001, .005, 3, 1, 18),
          ("밀기2", .001, .001, 1, 1, 19), ("지연8", .008, .001, 1, 1, 20)]
+
+if os.environ.get("LAT4"):                          # 실제 로봇에 흔한 지연 4 ms 를 여러 잡음으로 (씨앗 하나에만 맞춰지는 것을 막는다)
+    CONDS = [("밀기", .001, .001, 1, 1, 11), ("잡음10", .001, .001, 10, 1, 14), ("토크85", .001, .001, 1, .85, 17), ("모터10", .001, .010, 1, 1, 13)] + \
+            [(f"지연4{c}", .004, .001, 1, 1, 21 + i) for i, c in enumerate("abcd")] + [("지연7", .007, .001, 1, 1, 25), ("잡음10b", .001, .001, 10, 1, 26)]
 
 
 def cond(c, gait, vt):
@@ -34,6 +47,14 @@ def nominal(gait, vt, sd):
     try: pen, g, v, fl = opt2.penalty(rec, gait, vt)
     except Exception: return 28, None
     c = opt.cot(rec); s = c + pen + 6 * max(0, abs(vl - vt) - .05) + 50 * max(0, sat - .01)
+    if os.environ.get("FAST"): return .3 * s + 25 * max(0, abs(vl - vt) - .05), dict(g, v=v, vlate=vl, flight=fl, cot=c, rec=opt.recovery(rec), sat=sat)   # 1단계: 속도 먼저
+    if os.environ.get("IMP"):                       # 착지 충격(순간 최대 지면반력)이 체중의 3배를 넘으면 추가 벌점
+        s += float(os.environ["IMP"]) * max(0, max(max(x["grf"]["L"][1], x["grf"]["R"][1]) for x in rec if x["t"] >= 2) / (biped.MASS * 9.81) - 3)
+    s += float(os.environ.get("SPW", 0)) * max(0, abs(vl - vt) - .05)      # 다듬는 동안 속도를 잃지 않게
+    if RATED:                                       # 실제 구동기를 쓸 때: RMS 토크가 정격의 85%를 넘으면 벌점(발열)
+        for k, r in RATED.items():
+            q = np.sqrt(np.mean([x["joints"][a + k][2] ** 2 for x in rec if x["t"] >= 2 for a in "LR"])) / r
+            s += (1.5 if gait == "run" else 8) * max(0.0, q - .85)
     return s, dict(g, v=v, vlate=vl, flight=fl, cot=c, rec=opt.recovery(rec), sat=sat)
 
 
@@ -46,7 +67,7 @@ def f(a):
     for c in (CONDS if full else CONDS[::2]):      # 탐색 중에는 조건마다 씨앗 하나, 확인(check3.py) 때는 둘 다
         h.append(round(cond(c, gait, vt), 2))
         if s + sum(h) > cut: return s + sum(h) + 4, None, None
-    return s + 1.0 * sum(h), n[0][1], h
+    return s + (.5 if os.environ.get("FAST") else 1.0) * sum(h), n[0][1], h
 
 
 def vec(P): return np.array([float(opt.get(P, s[0])) for s in SP])
@@ -61,8 +82,11 @@ if __name__ == "__main__":
     for k in ("tag", "gait", "start"): ap.add_argument("--" + k)
     ap.add_argument("--v", type=float); ap.add_argument("--sec", type=float, default=500); ap.add_argument("--procs", type=int, default=2); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--sigma", type=float, default=.5); ap.add_argument("--full", action="store_true")
     A = ap.parse_args(); rng = np.random.default_rng(A.seed); T0 = time.time(); starts = [opt2.load(x) for x in A.start.split(",")]
+    if os.environ.get("WIDE") == "2":
+        for p in starts: p.setdefault("air", (.1, -.9)); p.setdefault("kf", 0.0)
     with Pool(A.procs) as pool:
         r = pool.map(f, [(p, A.gait, A.v, 1e9, A.full) for p in starts]); i = int(np.argmin([x[0] for x in r])); best, bs, info = starts[i], r[i][0], r[i]
+        json.dump(best, open(f"opt3_{A.tag}.json", "w"))
         print("start", [round(x[0], 2) for x in r], info[2], flush=True)
         n = len(SP); lam = 20; mu = 10; w = np.log(mu + .5) - np.log(np.arange(1, mu + 1)); w /= w.sum(); me = 1 / (w ** 2).sum()
         cc = (4 + me / n) / (n + 4 + 2 * me / n); cs = (me + 2) / (n + me + 5); c1 = 2 / ((n + 1.3) ** 2 + me); cm = min(1 - c1, 2 * (me - 2 + 1 / me) / ((n + 2) ** 2 + me)); ds = 1 + cs; chi = n ** .5 * (1 - 1 / (4 * n) + 1 / (21 * n * n))
