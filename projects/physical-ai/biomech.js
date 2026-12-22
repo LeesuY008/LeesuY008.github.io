@@ -5,23 +5,23 @@
 // 좌표: x 앞, y 위, z 옆(three.js). 각 분절은 질량중심에 몰린 점질량으로 본다(회전 관성 무시).
 import * as THREE from 'three';
 
-export const MASS = 64.0;        // 더미 로봇 설계 무게 (kg, 다리 모터는 실제 제품, 팔 모터·배터리는 가정 크기)
+export const MASS = 62.6;        // 더미 로봇 설계 무게 (kg, 다리·팔 모터는 실제 제품, 배터리는 가정 크기)
 export const G = 9.81;
 
 // 3D Builds 더미 설계에서 계산한 몸 전체 대비 질량 비율과 질량중심 위치(근위 관절에서의 비율). 팔은 표시용 추정에만 쓴다
 export const SEGS = [
-  { id: 'head',   m: 0.0246,  pt: 'head' },
-  { id: 'trunk',  m: 0.4688,  a: 'hip',  b: 'chest', f: 0.5 },
-  { id: 'Luarm',  m: 0.0324,  a: 'LS',   b: 'LE',    f: 0.436 },
-  { id: 'Ruarm',  m: 0.0324,  a: 'RS',   b: 'RE',    f: 0.436 },
-  { id: 'Lfarm',  m: 0.0203,  a: 'LE',   b: 'LW',    f: 0.682 },
-  { id: 'Rfarm',  m: 0.0203,  a: 'RE',   b: 'RW',    f: 0.682 },
-  { id: 'Lthigh', m: 0.0997,  a: 'LH',   b: 'LK',    f: 0.578 },
-  { id: 'Rthigh', m: 0.0997,  a: 'RH',   b: 'RK',    f: 0.578 },
-  { id: 'Lshank', m: 0.0744, a: 'LK',   b: 'LA',    f: 0.549 },
-  { id: 'Rshank', m: 0.0744, a: 'RK',   b: 'RA',    f: 0.549 },
-  { id: 'Lfoot',  m: 0.0265, pt: 'LF' },
-  { id: 'Rfoot',  m: 0.0265, pt: 'RF' },
+  { id: 'head',   m: 0.0251,  pt: 'head' },
+  { id: 'trunk',  m: 0.4708,  a: 'hip',  b: 'chest', f: 0.5 },
+  { id: 'Luarm',  m: 0.0298,  a: 'LS',   b: 'LE',    f: 0.532 },
+  { id: 'Ruarm',  m: 0.0298,  a: 'RS',   b: 'RE',    f: 0.532 },
+  { id: 'Lfarm',  m: 0.0171,  a: 'LE',   b: 'LW',    f: 0.466 },
+  { id: 'Rfarm',  m: 0.0171,  a: 'RE',   b: 'RW',    f: 0.466 },
+  { id: 'Lthigh', m: 0.1020,  a: 'LH',   b: 'LK',    f: 0.578 },
+  { id: 'Rthigh', m: 0.1020,  a: 'RH',   b: 'RK',    f: 0.578 },
+  { id: 'Lshank', m: 0.0761, a: 'LK',   b: 'LA',    f: 0.549 },
+  { id: 'Rshank', m: 0.0761, a: 'RK',   b: 'RA',    f: 0.549 },
+  { id: 'Lfoot',  m: 0.0271, pt: 'LF' },
+  { id: 'Rfoot',  m: 0.0271, pt: 'RF' },
 ];
 
 // 관절: 관절점, 그 아래(먼 쪽) 분절들, 위쪽 분절, 아래쪽 분절

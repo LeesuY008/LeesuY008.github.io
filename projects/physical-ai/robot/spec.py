@@ -125,7 +125,7 @@ if __name__ == "__main__":
     sim.PUSH_F = 420
     dist = rec[-1]["com"][0] - rec[0]["com"][0]
     spec = dict(
-        mass=MASS, leg=SEG["thigh"][1] + SEG["shank"][1] + ANKLE_H, speed=round(dist / sim.T_END, 2), steps=steps,
+        mass=round(MASS, 3), leg=SEG["thigh"][1] + SEG["shank"][1] + ANKLE_H, speed=round(dist / sim.T_END, 2), steps=steps,
         fall_open=fall_o, fall_same=fall_same,
         control=dict(rate_hz=round(1 / sim.DT_CTRL), latency_ms=1, motor_ms=1, noise=sim.NOISE),
         req=req, trials=tr, push=push,
@@ -138,6 +138,11 @@ if __name__ == "__main__":
         for k, n in zip(("hip", "knee", "ankle"), biped.MOTORS.split(",")):
             m = motors.M[n]; h = motors.hold(n, req[k]["rms_torque"])
             spec["motors"][k] = dict(name=m["name"], N=m["N"], kg=m["kg"], rated=m["rated"], peak=m["peak"], rpm0=m["curve"][-1][0], curve=m["curve"], hold=h)
+    if biped.DESIGN.get("arm"):                                      # 팔: 뷰어와 같은 팔 동작을 하려면 필요한 토크(역동역학)와 고른 모터
+        import arm_load, motors
+        L = arm_load.loads(json.load(open(os.path.join(OUT, "sim_out.json"))))
+        spec["arm"] = {k: dict(L[k], motor={q: v for q, v in motors.ARM[k].items() if q != "J"}) for k in L}
+        spec["arm_hold"] = {str(k): arm_load.hold(k) for k in (0, 1, 2)}
     v_steady = [r for r in rec if r["t"] >= 2]
     spec["speed_steady"] = round((v_steady[-1]["com"][0] - v_steady[0]["com"][0]) / (v_steady[-1]["t"] - v_steady[0]["t"]), 2)
     json.dump(spec, open(os.path.join(OUT, "robot_spec.json"), "w"), ensure_ascii=False)

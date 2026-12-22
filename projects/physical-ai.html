@@ -228,7 +228,7 @@ td small{color:var(--mute)}
       <section id="tab-robot" hidden>
         <p class="intro">이 로봇은 MuJoCo 물리 엔진 위에서 모터 토크만으로 걷습니다. 실제 로봇처럼 센서 잡음, 1 ms 지연, 모터 응답, 토크 한계, 관절 범위, 모터 회전자 관성을 넣었습니다. 아래 숫자는 이 시뮬레이션에서 나온 실제 로봇의 요구 사양입니다.</p>
         <div id="rsum" class="chips" style="margin-top:8px"></div>
-        <h3>관절별 요구 사양 (더미 로봇 설계, 64 kg)</h3>
+        <h3>관절별 요구 사양 (더미 로봇 설계, 62.6 kg)</h3>
         <table id="rreq"></table>
         <p class="note">RMS 토크는 모터가 오래 버텨야 하는 연속 토크(발열)의 기준이고, 최대 토크는 순간 토크의 기준입니다. 최대 토크는 7초에 밀린 직후 회복할 때 나오고, 보통 걸을 때는 99% 토크 아래에 있습니다.</p>
         <h3>관절별 토크–속도 점 (한 점 = 한 순간)</h3>
@@ -237,6 +237,11 @@ td small{color:var(--mute)}
         <h3>설계에 넣은 실제 모터</h3>
         <table id="rmotor"></table>
         <p class="note" id="rheat"></p>
+        <div id="rarmbox" hidden>
+          <h3>팔 모터</h3>
+          <table id="rarm"></table>
+          <p class="note" id="rarmnote"></p>
+        </div>
         <h3>하드웨어 한계 시험 (잡음 3가지 × 12초 걷기)</h3>
         <div id="rtrial"></div>
         <h3>크기를 줄이면 (같은 모양·같은 재료, 프루드 상사)</h3>
@@ -277,11 +282,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=14';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=14';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=15';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=15';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=14';
+const VER = 'v=15';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
@@ -692,6 +697,14 @@ function buildRobotTab() {
   $('#rmotor').innerHTML = `<thead><tr><th>관절</th><th>모터</th><th>평균(RMS) 부하 / 정격</th><th>최대 부하 / 최대</th><th>최대 속도 / 무부하</th></tr></thead><tbody>` +
     JK.map(([k, nm]) => { const r = q[k], m = MO[k], u = r.rms_torque / m.rated;
       return `<tr><td style="white-space:nowrap">${nm}</td><td>${esc(m.name)}<br><small>${m.kg} kg · ${m.N}:1</small></td><td${u > 1 ? ' style="color:var(--open)"' : ''}>${f0(r.rms_torque)} / ${m.rated} N·m (${Math.round(u * 100)}%)</td><td>${f0(r.peak_torque)} / ${m.peak} N·m</td><td>${f0(r.peak_speed_rpm)} / ${m.rpm0} rpm</td></tr>`; }).join('') + '</tbody>';
+  $('#rarmbox').hidden = !S.arm;
+  if (S.arm) {
+    $('#rarm').innerHTML = '<thead><tr><th>관절</th><th>모터</th><th>평균(RMS) 부하 / 정격</th><th>최대 부하 / 최대</th><th>최대 속도 / 무부하</th></tr></thead><tbody>' +
+      [['shoulder', '어깨'], ['elbow', '팔꿈치']].map(([k, nm]) => { const r = S.arm[k], m = r.motor;
+        return `<tr><td style="white-space:nowrap">${nm}</td><td>${esc(m.name)}<br><small>${m.kg} kg · ${f0(m.N)}:1</small></td><td>${r.rms} / ${m.rated} N·m<br>(${f0(100 * r.rms / m.rated)}%)</td><td>${r.peak} / ${m.peak} N·m</td><td>${r.rpm} / ${m.rpm0} rpm</td></tr>`; }).join('') + '</tbody>';
+    const h = S.arm_hold;
+    $('#rarmnote').textContent = `다리와 달리 팔은 물리 시뮬레이션 안에서 움직이지 않습니다. 화면 속 팔 동작을 내는 데 필요한 힘을 거꾸로 계산한 추정값입니다. 팔을 앞으로 곧게 뻗고 1 kg을 들면 어깨 ${h['1'][0]}, 팔꿈치 ${h['1'][1]} N·m가 계속 걸리고, 2 kg이면 ${h['2'][0]}, ${h['2'][1]} N·m입니다.`;
+  }
   const over = JK.filter(([k]) => q[k].rms_torque > MO[k].rated), near = JK.filter(([k]) => q[k].rms_torque > .85 * MO[k].rated && q[k].rms_torque <= MO[k].rated);
   $('#rheat').textContent = (over.length ? `${over.map((x) => x[1]).join('·')}의 평균 부하가 정격을 넘습니다. 계속 이렇게 움직이면 모터가 과열되므로 실제 로봇에서는 짧게만 가능합니다.${MO.hip.hold && q.hip.rms_torque > MO.hip.rated ? ` 엉덩이 모터가 멈춘 채 이 정도 토크를 내면 약 ${MO.hip.hold}초를 버팁니다(제조사 표에서 계산).` : ''}` : '모든 관절의 평균 부하가 정격 안에 있습니다.')
     + (near.length ? ` ${near.map((x) => x[1]).join('·')}은 정격에 가까워 발열 여유가 거의 없습니다.` : '') + (JK.some(([k]) => q[k].peak_speed_rpm > MO[k].rpm0) ? ` ${JK.filter(([k]) => q[k].peak_speed_rpm > MO[k].rpm0).map((x) => x[1]).join('·')}은 충격에 떠밀려 순간적으로 무부하 속도를 넘습니다. 이때 모터가 발전기가 되어 전압이 오르므로 드라이버 보호가 필요합니다.` : '') + ' 부하는 7초에 밀린 뒤 회복하는 구간까지 포함한 값입니다.';
