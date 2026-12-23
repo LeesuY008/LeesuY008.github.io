@@ -39,7 +39,12 @@ def cond(c, gait, vt):
         sim.LATENCY, sim.MOTOR_TAU = .001, .001; sim.NOISE.update(NZ)
     if fall is not None: return 3 + 2 * (1 - fall / 12)
     a, b = [x for x in rec if x["t"] >= 9.5][0], rec[-1]; q = (b["com"][0] - a["com"][0]) / (b["t"] - a["t"]) / vt
-    return min(3.0, 3 * max(0, .75 - q) + 3 * max(0, q - 1.4))
+    e = 0.0
+    if os.environ.get("LIMP"):                      # 떠밀린 뒤에도 관절이 설계 한계 1° 안쪽에 머물게 (무릎 펴짐은 한계까지)
+        x = np.degrees(fast.EXT)
+        for i, k in enumerate(("hip", "knee", "ankle")):
+            lo, hi = np.degrees(JOINT[k][0]); e += max(0, lo + 1 - x[2 * i]) + max(0, x[2 * i + 1] - (hi if k == "knee" else hi - 1))
+    return min(3.0, 3 * max(0, .75 - q) + 3 * max(0, q - 1.4)) + min(2.5, float(os.environ.get("LIMP", 0)) * e)
 
 
 def nominal(gait, vt, sd):

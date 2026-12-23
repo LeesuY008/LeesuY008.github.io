@@ -24,7 +24,7 @@ def loads(d):
     sh = np.array([p["hat"] for p in P]) + .47 * np.stack([-np.sin(ph), np.cos(ph)], 1); ax, az = D(sh[:, 0], 2), D(sh[:, 1], 2); r = []
     for o in "LR":
         v = np.array([np.array(p[o + "shank"]) - np.array(p[o + "thigh"]) for p in P])
-        a = .7 * np.arctan2(v[:, 0], -v[:, 1]) + .03; b = a + .25 + np.maximum(0, a) * .6; t1, t2 = a + ph, b + ph
+        run = "run2" in d.get("params", {}); a = .7 * np.arctan2(v[:, 0], -v[:, 1]) + (-.25 if run else .03); b = a + (1.5 + np.maximum(0, a) * .3 if run else .25 + np.maximum(0, a) * .6); t1, t2 = a + ph, b + ph
         ts, te = tau(t1, t2, D(t1, 1), D(t2, 1), D(t1, 2), D(t2, 2), ax, az)
         r.append((ts + JS * D(a, 2), te + JE * D(b - a, 2), D(a, 1), D(b - a, 1)))
     q = [np.concatenate([x[i][6:-6] for x in r]) for i in range(4)]

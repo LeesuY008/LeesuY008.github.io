@@ -121,6 +121,14 @@ class Controller:
 
     def __call__(self, s, contact, dt):
         p = self.p
+        if "run2" in p:                       # 사람처럼 땅을 차는 뛰기(run2.py)
+            if not hasattr(self, "r2"):
+                import run2
+                self.r2 = run2.Run2(p["run2"])
+            self.r2.steps = self.steps
+            tau = self.r2(s, contact, dt)
+            self.steps, self.stance, self.state = self.r2.steps, self.r2.stance, self.r2.state
+            return self.guard(tau, s)
         st, sw = self.stance, "R" if self.stance == "L" else "L"
         self.t_state += dt
         if self.state == 0 and self.t_state >= p["dt0"]:
@@ -188,6 +196,18 @@ class Controller:
             tau[st + "ankle"] -= p.get("po", 0.0)
         elif k == 1:
             tau[st + "knee"] += p.get("kf", 0.0)      # 디딤 끝에 무릎을 펴며 땅을 차는 힘
+        return self.guard(tau, s)
+
+    def guard(self, tau, s):
+        # 관절 끝 보호(stop): 한계 각도 앞 m rad 부터 되미는 스프링과, 끝 쪽으로 움직일 때만 드는 감쇠
+        for j, (m, K, D) in self.p.get("stop", {}).items():
+            lo, hi = JOINT[j][0]
+            for sd in "LR":
+                q, w = s[sd + j], s["d" + sd + j]
+                if q > hi - m:
+                    tau[sd + j] -= K * (q - hi + m) + D * max(w, 0.0)
+                elif q < lo + m:
+                    tau[sd + j] += K * (lo + m - q) + D * max(-w, 0.0)
         return tau
 
 
