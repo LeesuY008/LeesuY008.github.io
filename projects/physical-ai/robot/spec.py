@@ -13,6 +13,7 @@ import numpy as np
 import biped
 import sim
 from biped import JOINT, MASS, SEG, ANKLE_H
+ROBOT_KG = biped.DESIGN["total"]      # 로봇만의 무게. MASS 에는 로봇에 얹히는 옆 지지 팔 몫이 더 들어 있다
 
 JN = [s + k for s in "LR" for k in ("hip", "knee", "ankle")]
 
@@ -125,12 +126,12 @@ if __name__ == "__main__":
     sim.PUSH_F = 420
     dist = rec[-1]["com"][0] - rec[0]["com"][0]
     spec = dict(
-        mass=round(MASS, 3), leg=SEG["thigh"][1] + SEG["shank"][1] + ANKLE_H, speed=round(dist / sim.T_END, 2), steps=steps,
+        mass=round(ROBOT_KG, 1), leg=SEG["thigh"][1] + SEG["shank"][1] + ANKLE_H, speed=round(dist / sim.T_END, 2), steps=steps,
         fall_open=fall_o, fall_same=fall_same,
         control=dict(rate_hz=round(1 / sim.DT_CTRL), latency_ms=1, motor_ms=1, noise=sim.NOISE),
         req=req, trials=tr, push=push,
         scale={str(l): froude(req, l) for l in (0.5, 0.3)},
-        scale_mass={str(l): round(MASS * l ** 3, 1) for l in (0.5, 0.3)},
+        scale_mass={str(l): round(ROBOT_KG * l ** 3, 1) for l in (0.5, 0.3)},
     )
     if biped.MOTORS != "none":
         import motors

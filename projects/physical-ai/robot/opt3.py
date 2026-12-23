@@ -57,7 +57,11 @@ def nominal(gait, vt, sd):
     if RATED:                                       # 실제 구동기를 쓸 때: RMS 토크가 정격의 85%를 넘으면 벌점(발열)
         for k, r in RATED.items():
             q = np.sqrt(np.mean([x["joints"][a + k][2] ** 2 for x in rec if x["t"] >= 2 for a in "LR"])) / r
-            s += (1.5 if gait == "run" else 8) * max(0.0, q - .85)
+            s += (float(os.environ.get("HEAT", 1.5)) if gait == "run" or k == "ankle" and os.environ.get("HEAT") else 8) * max(0.0, q - .85)
+    if os.environ.get("STOP"):                      # 멈춤턱까지 남는 각도: 엉덩이·발목·무릎 굽힘 5°, 무릎 펴짐 1°
+        for k in ("hip", "knee", "ankle"):
+            a = np.degrees([x["joints"][l + k][0] for x in rec if x["t"] >= 2 for l in "LR"]); lo, hi = np.degrees(JOINT[k][0])
+            s += float(os.environ["STOP"]) * (max(0, 5 - (a.min() - lo)) + max(0, (1 if k == "knee" else 5) - (hi - a.max())))
     return s, dict(g, v=v, vlate=vl, flight=fl, cot=c, rec=opt.recovery(rec), sat=sat)
 
 

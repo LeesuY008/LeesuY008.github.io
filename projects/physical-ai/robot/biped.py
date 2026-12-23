@@ -48,6 +48,11 @@ if MOTORS != "none":
     SEG = {k: (DESIGN[k]["m"] / MASS, v[1]) for k, v in SEG.items()}
 
 
+GUIDE = DESIGN.get("guide")   # 옆 지지 팔: 앞뒤·위아래·숙임은 자유롭고, 무게 조금과 움직이는 질량만 더한다
+if GUIDE:
+    MASS = MASS + GUIDE["m"]; SEG = {k: (DESIGN[k]["m"] / MASS, v[1]) for k, v in SEG.items()}
+
+
 def torque_limit(j, tau, om):
     """관절 j가 각속도 om(rad/s)에서 낼 수 있는 토크로 자른다. 브레이크 방향은 최대 토크까지 낼 수 있다고 본다."""
     lim = JOINT[j][1]
@@ -99,6 +104,7 @@ def mjcf(push_body="hat"):
         </body>
       </body>"""
 
+    guide = (f'<body name="guide" pos="{GUIDE["x"]} 0 {GUIDE["z"]}"><inertial pos="0 0 0" mass="{GUIDE["m"]}" diaginertia=".002 .002 .002"/></body>' if GUIDE else "")
     acts = "\n".join(
         f'    <motor name="{s}{k}_m" joint="{s}{k}" ctrlrange="-{JOINT[k][1]} {JOINT[k][1]}" ctrllimited="true"/>'
         for s in "LR" for k in ("hip", "knee", "ankle"))
@@ -109,13 +115,14 @@ def mjcf(push_body="hat"):
   <worldbody>
     <geom name="floor" type="plane" size="200 5 0.1" friction="1.0 0.02 0.002" rgba=".2 .3 .3 1"/>
     <body name="hat" pos="0 0 {hip_h:.4f}">
-      <joint name="rootx" type="slide" axis="1 0 0"/>
-      <joint name="rootz" type="slide" axis="0 0 1"/>
+      <joint name="rootx" type="slide" axis="1 0 0" armature="{GUIDE['ax'] if GUIDE else 0}"/>
+      <joint name="rootz" type="slide" axis="0 0 1" armature="{GUIDE['az'] if GUIDE else 0}"/>
       <joint name="rooty" type="hinge" axis="0 -1 0"/>
       {inertial("hat")}
       <geom type="capsule" fromto="0 0 0.05 0 0 {L_hat - 0.25}" size="0.13" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <geom type="sphere" pos="0 0 {L_hat - 0.11}" size="0.11" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <site name="imu" pos="0 0 0.25"/>
+      {guide}
       {leg('L', 0.09)}
       {leg('R', -0.09)}
     </body>

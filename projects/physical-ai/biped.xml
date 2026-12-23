@@ -5,25 +5,26 @@
   <worldbody>
     <geom name="floor" type="plane" size="200 5 0.1" friction="1.0 0.02 0.002" rgba=".2 .3 .3 1"/>
     <body name="hat" pos="0 0 0.9700">
-      <joint name="rootx" type="slide" axis="1 0 0"/>
-      <joint name="rootz" type="slide" axis="0 0 1"/>
+      <joint name="rootx" type="slide" axis="1 0 0" armature="0.7"/>
+      <joint name="rootz" type="slide" axis="0 0 1" armature="2.4"/>
       <joint name="rooty" type="hinge" axis="0 -1 0"/>
-      <inertial pos="-0.0130 0 0.2806" mass="36.8955" diaginertia="1.42304 1.42304 1.42304"/>
+      <inertial pos="-0.0158 0 0.2768" mass="37.6280" diaginertia="1.46188 1.46188 1.46188"/>
       <geom type="capsule" fromto="0 0 0.05 0 0 0.55" size="0.13" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <geom type="sphere" pos="0 0 0.6900000000000001" size="0.11" contype="0" conaffinity="1" rgba=".8 .8 .8 1"/>
       <site name="imu" pos="0 0 0.25"/>
+      <body name="guide" pos="-0.185 0 0.09"><inertial pos="0 0 0" mass="1.67" diaginertia=".002 .002 .002"/></body>
       
       <body name="Lthigh" pos="0 0.09 0">
         <joint name="Lhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.516" damping="1.0" frictionloss="3.8"/>
-        <inertial pos="0.0003 0 -0.2602" mass="6.3816" diaginertia="0.19876 0.19876 0.19876"/>
+        <inertial pos="0.0003 0 -0.2683" mass="6.6754" diaginertia="0.20900 0.20900 0.20900"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
         <body name="Lshank" pos="0 0 -0.45">
           <joint name="Lknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
-          <inertial pos="-0.0005 0 -0.2471" mass="4.7627" diaginertia="0.14785 0.14785 0.14785"/>
+          <inertial pos="-0.0003 0 -0.2569" mass="5.3281" diaginertia="0.16768 0.16768 0.16768"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.370" size="0.05" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
           <body name="Lfoot" pos="0 0 -0.45">
             <joint name="Lankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
-            <inertial pos="0.0356 0 -0.0308" mass="1.6969" diaginertia="0.00725 0.00725 0.00725"/>
+            <inertial pos="0.0351 0 -0.0325" mass="2.0826" diaginertia="0.00887 0.00887 0.00887"/>
             <geom name="Lheel" type="sphere" contype="0" conaffinity="1" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <geom name="Ltoe" type="sphere" contype="0" conaffinity="1" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <site name="Lsole" pos="0.065 0 -0.07"/>
@@ -33,15 +34,15 @@
       
       <body name="Rthigh" pos="0 -0.09 0">
         <joint name="Rhip" type="hinge" axis="0 -1 0" range="-0.873 1.309" limited="true" armature="0.516" damping="1.0" frictionloss="3.8"/>
-        <inertial pos="0.0003 0 -0.2602" mass="6.3816" diaginertia="0.19876 0.19876 0.19876"/>
+        <inertial pos="0.0003 0 -0.2683" mass="6.6754" diaginertia="0.20900 0.20900 0.20900"/>
         <geom type="capsule" fromto="0 0 0 0 0 -0.45" size="0.065" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
         <body name="Rshank" pos="0 0 -0.45">
           <joint name="Rknee" type="hinge" axis="0 -1 0" range="-1.833 0.0" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
-          <inertial pos="-0.0005 0 -0.2471" mass="4.7627" diaginertia="0.14785 0.14785 0.14785"/>
+          <inertial pos="-0.0003 0 -0.2569" mass="5.3281" diaginertia="0.16768 0.16768 0.16768"/>
           <geom type="capsule" fromto="0 0 0 0 0 -0.370" size="0.05" contype="0" conaffinity="1" rgba=".7 .7 .7 1"/>
           <body name="Rfoot" pos="0 0 -0.45">
             <joint name="Rankle" type="hinge" axis="0 -1 0" range="-0.611 0.524" limited="true" armature="0.021613312" damping="1.0" frictionloss="1.0"/>
-            <inertial pos="0.0356 0 -0.0308" mass="1.6969" diaginertia="0.00725 0.00725 0.00725"/>
+            <inertial pos="0.0351 0 -0.0325" mass="2.0826" diaginertia="0.00887 0.00887 0.00887"/>
             <geom name="Rheel" type="sphere" contype="0" conaffinity="1" pos="-0.06 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <geom name="Rtoe" type="sphere" contype="0" conaffinity="1" pos="0.170 0 -0.05" size="0.02" friction="1.0 0.02 0.002" rgba=".2 .2 .2 1"/>
             <site name="Rsole" pos="0.065 0 -0.07"/>

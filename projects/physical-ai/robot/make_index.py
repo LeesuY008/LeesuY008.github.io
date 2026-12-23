@@ -2,7 +2,8 @@
   python make_index.py <site g 폴더> w3:walk:3 w4:walk:4 ... r9:run:9"""
 import sys, json, os
 import sim, opt, opt2
-from biped import MASS
+from biped import DESIGN
+MASS = DESIGN["total"]
 
 out, items = sys.argv[1], sys.argv[2:]
 gaits = []

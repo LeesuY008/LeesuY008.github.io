@@ -228,7 +228,7 @@ td small{color:var(--mute)}
       <section id="tab-robot" hidden>
         <p class="intro">이 로봇은 MuJoCo 물리 엔진 위에서 모터 토크만으로 걷습니다. 실제 로봇처럼 센서 잡음, 1 ms 지연, 모터 응답, 토크 한계, 관절 범위, 모터 회전자 관성을 넣었습니다. 아래 숫자는 이 시뮬레이션에서 나온 실제 로봇의 요구 사양입니다.</p>
         <div id="rsum" class="chips" style="margin-top:8px"></div>
-        <h3>관절별 요구 사양 (더미 로봇 설계, 62.6 kg)</h3>
+        <h3>관절별 요구 사양 (더미 로봇 설계, 65.8 kg)</h3>
         <table id="rreq"></table>
         <p class="note">RMS 토크는 모터가 오래 버텨야 하는 연속 토크(발열)의 기준이고, 최대 토크는 순간 토크의 기준입니다. 최대 토크는 7초에 밀린 직후 회복할 때 나오고, 보통 걸을 때는 99% 토크 아래에 있습니다.</p>
         <h3>관절별 토크–속도 점 (한 점 = 한 순간)</h3>
@@ -282,11 +282,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=15';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=15';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=16';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=16';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=15';
+const VER = 'v=16';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
@@ -302,7 +302,7 @@ const SPEC = await fetch(`${GDIR}robot_spec.json?${VER}`).then((r) => r.json());
     const b = document.createElement('b'); b.textContent = kind === 'walk' ? '걷기' : '뛰기'; gk.append(b);
     for (const g of list) {
       const bt = document.createElement('button');
-      bt.textContent = `${g.kmh} km/h`; bt.title = `${kind === 'walk' ? '걷기' : '뛰기'} ${g.kmh} km/h (${(g.kmh / 3.6).toFixed(2)} m/s)`;
+      bt.textContent = `${g.kmh} km/h`; bt.title = `${kind === 'walk' ? '걷기' : '뛰기'} 목표 ${g.kmh} km/h · 실제 ${(g.v * 3.6).toFixed(1)} km/h`;
       if (g.id === GAIT.id) bt.classList.add('on');
       bt.onclick = () => { if (g.id !== GAIT.id) location.search = `?g=${g.id}`; };
       gk.append(bt);
@@ -328,7 +328,7 @@ const TF = (() => {
     noise_ok: nOk ? nOk[1] : 1, fall_open: SPEC.fall_open.toFixed(1), gains,
     cmp: RUN ? '뛰기는 걷기보다 이동 비용이 큽니다. 몸을 공중으로 띄웠다가 받아 내야 하기 때문이고, 사람도 뛸 때 걸을 때보다 1 m당 에너지가 더 듭니다.'
       : `이 걸음은 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°, 흔들 무릎 최대 ${Math.round(g.swing)}°, 몸통 숙임 ${g.pitch}°입니다. 사람은 각각 약 5~15°, 5°, 60°, 0~5°입니다.${g.kmh >= 6 ? ' 빠른 걸음이라 착지 무릎과 몸통이 사람보다 더 굽습니다.' : ''}`,
-    runnote: RUN ? `이 로봇의 ${g.kmh} km/h 뛰기는 두 발이 모두 뜬 체공이 ${pc(g.flight)}%입니다(사람은 약 20~30%). 최대 지면반력은 체중의 ${g.peak_bw}배, 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°입니다. ${g.kmh >= 12 ? '이 속도부터는 발이 떨어지는 즉시 뒷다리를 접어 앞으로 가져오고, 디딤 끝에 무릎을 펴며 땅을 찹니다. 이 동작이 없던 제어기는 모터 힘이 남아도 10 km/h 근처가 한계였습니다. 엉덩이 모터가 정격보다 훨씬 큰 힘을 내므로 실제 로봇이라면 몇 초짜리 전력 질주로 봐야 합니다. ' : ''}사람처럼 부드럽게 뛰려면 다리에 실제 스프링(직렬 탄성 구동기)을 넣거나 강화학습으로 제어기를 배우게 해야 합니다.`
+    runnote: RUN ? `${g.v * 3.6 < g.kmh * 0.92 ? `목표는 ${g.kmh} km/h지만 지금 모터와 무게(65.8 kg)로 넘어지지 않는 속도는 ${(g.v * 3.6).toFixed(1)} km/h입니다. 착지 힘이 다리 뼈대를 시험한 하중보다 커서 실물에서는 쓰면 안 되는 걸음입니다. ` : ''}이 로봇의 ${g.kmh} km/h 뛰기는 두 발이 모두 뜬 체공이 ${pc(g.flight)}%입니다(사람은 약 20~30%). 최대 지면반력은 체중의 ${g.peak_bw}배, 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°입니다. ${g.kmh >= 12 ? '이 속도부터는 발이 떨어지는 즉시 뒷다리를 접어 앞으로 가져오고, 디딤 끝에 무릎을 펴며 땅을 찹니다. 이 동작이 없던 제어기는 모터 힘이 남아도 10 km/h 근처가 한계였습니다. 엉덩이 모터가 정격보다 훨씬 큰 힘을 내므로 실제 로봇이라면 몇 초짜리 전력 질주로 봐야 합니다. ' : ''}사람처럼 부드럽게 뛰려면 다리에 실제 스프링(직렬 탄성 구동기)을 넣거나 강화학습으로 제어기를 배우게 해야 합니다.`
       : `이 로봇의 ${g.kmh} km/h 걷기는 두 발이 모두 뜬 순간이 ${pc(g.flight)}%로 거의 없으니 걷기입니다. 다만 두 발이 함께 닿아 있는 시간은 ${pc(g.double)}%로 사람보다 훨씬 짧습니다. 앞발이 닿자마자 뒷발을 드는 제어(SIMBICON 상태 기계) 때문입니다. 착지 순간 지면반력은 체중의 ${g.peak_bw}배입니다(사람 뒤꿈치 착지는 약 1.2배). 실제 로봇은 발바닥 고무나 발목 스프링으로 이 충격을 줄입니다.`,
   };
 })();
