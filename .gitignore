@@ -1,0 +1,5 @@
+# API 키가 든 환경 파일은 올리지 않음 (예시 파일은 허용)
+.env
+.env.*
+*.env
+!.env.example
