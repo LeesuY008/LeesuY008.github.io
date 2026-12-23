@@ -27,23 +27,26 @@ if os.environ.get("LAT4"):                          # 실제 로봇에 흔한 �
 if os.environ.get("ROB"):                           # 통과율 자체를 올린다: 자주 만나는 조건을 여러 잡음으로 (시험용 씨앗 1000~1039 와 겹치지 않게)
     CONDS = [(f"{n}{i}", l, .001, z, 1, 2000 + 10 * j + i) for i in range(6) for j, (n, l, z) in enumerate((("보통", .001, 1), ("지연2", .002, 1), ("지연3", .003, 1), ("잡음10", .001, 10)))]
 
+if os.environ.get("HARD"):                          # 더 센 떠밀림(50 N·s)과 늦은 제어(5~6 ms)도 버티게. 이름에 힘을 적는다
+    CONDS = [(n + str(i), l, .001, z, 1, 3000 + 10 * j + i) for i in range(4) for j, (n, l, z) in enumerate((("보통", .001, 1), ("F500 ", .001, 1), ("지연5 ", .005, 1), ("F460 지연3 ", .003, 1), ("지연6 ", .006, 1), ("잡음10 ", .001, 10)))]
+
 
 def cond(c, gait, vt):
     """0 = 통과. 넘어지면 3~5, 마지막 2.5초 속도가 목표의 75% 아래(또는 140% 위)면 모자란 만큼."""
-    _, lat, mot, nz, tq, sd = c
+    nm, lat, mot, nz, tq, sd = c; sim.PUSH_F = float(nm[1:4]) if nm[0] == "F" else 420.
     sim.LATENCY, sim.MOTOR_TAU = lat, mot; sim.NOISE.update({k: v * nz for k, v in NZ.items()})
     for k in JOINT: JOINT[k] = (JOINT[k][0], LIM[k] * tq) + JOINT[k][2:]
-    try: rec, _, fall = fast.run(sd, True)
+    try: rec, _, fall = fast.run(sd, True, lite=True)
     finally:
         for k in JOINT: JOINT[k] = (JOINT[k][0], LIM[k]) + JOINT[k][2:]
-        sim.LATENCY, sim.MOTOR_TAU = .001, .001; sim.NOISE.update(NZ)
+        sim.LATENCY, sim.MOTOR_TAU = .001, .001; sim.NOISE.update(NZ); sim.PUSH_F = 420.
     if fall is not None: return 3 + 2 * (1 - fall / 12)
     a, b = [x for x in rec if x["t"] >= 9.5][0], rec[-1]; q = (b["com"][0] - a["com"][0]) / (b["t"] - a["t"]) / vt
     e = 0.0
     if os.environ.get("LIMP"):                      # 떠밀린 뒤에도 관절이 설계 한계 1° 안쪽에 머물게 (무릎 펴짐은 한계까지)
         x = np.degrees(fast.EXT)
         for i, k in enumerate(("hip", "knee", "ankle")):
-            lo, hi = np.degrees(JOINT[k][0]); e += max(0, lo + 1 - x[2 * i]) + max(0, x[2 * i + 1] - (hi if k == "knee" else hi - 1))
+            lo, hi = np.degrees(JOINT[k][0]); e += max(0, lo + 1 - x[2 * i]) + max(0, x[2 * i + 1] - (hi - .5 if k == "knee" else hi - 1))
     return min(3.0, 3 * max(0, .75 - q) + 3 * max(0, q - 1.4)) + min(2.5, float(os.environ.get("LIMP", 0)) * e)
 
 
@@ -76,7 +79,7 @@ def f(a):
     s = max(x[0] for x in n)
     if s >= cut: return s + 8, None, None          # 나머지 시험을 해도 이길 수 없음
     h = []
-    for c in (CONDS if full else CONDS[::2]):      # 탐색 중에는 조건마다 씨앗 하나, 확인(check3.py) 때는 둘 다
+    for c in (CONDS if full else CONDS[:12] if os.environ.get("HARD") else CONDS[::2]):      # 탐색 중에는 조건마다 씨앗 하나, 확인(check3.py) 때는 둘 다
         h.append(round(cond(c, gait, vt), 2))
         if s + sum(h) > cut: return s + sum(h) + 4, None, None
     return s + (.5 if os.environ.get("FAST") else 1.0) * sum(h), n[0][1], h
