@@ -98,6 +98,12 @@
     display: none; align-items: center; justify-content: center; font-size: 16px; color: var(--accent);
     background: rgba(227,239,237,.7); pointer-events: none; }
   .stage.dragging .drop { display: flex; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chips button { font-size: 12.5px; padding: 5px 9px; display: inline-flex; align-items: center; gap: 5px; }
+  .underTag { position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - 12px)); max-width: 240px; pointer-events: none;
+    background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px; font-size: 13px;
+    line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,.14); }
+  .underTag small { display: block; color: var(--muted); font-size: 12px; }
   @media (max-width: 760px) {
     .app { flex-direction: column; height: auto; }
     .stage { height: 60vh; }
@@ -115,6 +121,7 @@
     <div class="top"><h1 id="carTitle">차량 3D 뷰어</h1><p id="carSub"></p></div>
     <div class="drop" id="drop">GLB 파일을 놓으면 3D 모델로 바꿉니다</div>
     <div id="tags"></div>
+    <div class="underTag" id="underTag" hidden></div>
     <div class="caption" id="caption"><span id="capText"></span></div>
   </div>
 
@@ -130,6 +137,23 @@
       <p class="hint" id="colorNote"></p>
       <button class="linkbtn" id="pickBody" hidden>차체 부위 직접 지정</button>
       <div class="spec" id="spec"></div>
+    </section>
+
+    <section>
+      <h2>하부 보기</h2>
+      <button class="primary" id="useUnder">하부 구조 보기</button>
+      <div id="underPanel" hidden>
+        <div class="grid" id="underCams" style="margin-top:6px">
+          <button data-cmd="<rotate: underbody (full, under-level, medium)>">하부 전체</button>
+          <button data-cmd="<rotate: underbody (full, bottom-level, medium)>">바로 아래</button>
+          <button data-cmd="<zoom: under-front (medium, under-level, medium)>">앞 하부</button>
+          <button data-cmd="<zoom: under-rear (medium, under-level, medium)>">뒤 하부</button>
+        </div>
+        <div class="row"><button id="uBody" class="on">차체 윤곽</button><button id="uWheel" class="on">바퀴</button></div>
+        <div class="chips" id="uSystems"></div>
+        <p class="hint">계통을 누르면 그 부품만 강조합니다. 화면의 부품을 누르면 이름이 나옵니다.</p>
+      </div>
+      <div class="spec" id="underInfo"></div>
     </section>
 
     <section>
@@ -1026,6 +1050,7 @@ function buildCar(brand, rec) {
     cargoTop: [cargo.position.x, box[3] + 0.05, 0],
     fender: [S.wheelsX[0], fenderY, S.zEdge(uF, fenderY) + 0.01],
     bumper: [S.endX(false, yRB, -hw * 0.45), yRB, -hw * 0.45],
+    under: [0, S.tireR, 0], underFront: [S.wheelsX[0], S.tireR, 0], underRear: [S.wheelsX[1], S.tireR, 0],
     cargoName,
   };
   carRoot.add(car);
@@ -1063,7 +1088,7 @@ function setMark(kind) {
 }
 function applyMarks() {
   if (cargo) cargo.visible = shown.cargo;
-  [...FADE, ...Object.values(GRILLE_MAT)].forEach(m => { m.opacity = shown.cargo ? 0.18 : 1; m.depthWrite = !shown.cargo; });
+  [...FADE, ...Object.values(GRILLE_MAT)].forEach(m => { m.opacity = shown.cargo ? 0.18 : mode === 'under' ? (m === MAT.trim ? 0.03 : 0.09) : 1; m.depthWrite = m.opacity === 1; });
   document.getElementById('tCargo').classList.toggle('on', shown.cargo);
 }
 
@@ -1090,6 +1115,14 @@ function cameraPose(target, shot, angle) {
   return { p, t };
 }
 let tween = null;
+// 하부 시점: [기준점 키, 방향]
+const UNDER = { underbody: ['under', [0.42, -0.74, 0.52]], 'under-front': ['underFront', [0.5, -0.72, 0.48]], 'under-rear': ['underRear', [-0.5, -0.72, 0.48]] };
+function underPose(target, shot, angle) {
+  const [key, d] = UNDER[target], t = new THREE.Vector3(...anchors[key]);
+  const dir = new THREE.Vector3(...(angle === 'bottom-level' ? [0, -1, 0.012] : d)).normalize();
+  const dist = (shot === 'full' ? 5.4 : 2.9) * S.L / 4.7 * Math.max(1, 1.5 / camera.aspect);
+  return { p: t.clone().addScaledVector(dir, dist), t };
+}
 const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 function flyTo({ p, t }, ms) {
   if (sfReady()) { sfFly(p, t, ms); return; }   // 실제 모델(Sketchfab)일 때는 그쪽 카메라를 움직임
@@ -1103,7 +1136,9 @@ function runCommand(src) {
     const [, verb, target, args = ''] = m;
     if (verb.toLowerCase() === 'mark') { setMark(target.toLowerCase()); continue; }
     const [shot = 'full', angle = 'eye-level', speed = 'medium'] = args.split(',').map(s => s.trim().toLowerCase());
-    flyTo(cameraPose(target.toLowerCase(), shot, angle), SPEED[speed] || SPEED.medium);
+    const tg = target.toLowerCase();
+    if (UNDER[tg] && mode !== 'under') continue;             // 하부 시점은 하부 보기에서만
+    flyTo(UNDER[tg] ? underPose(tg, shot, angle) : cameraPose(tg, shot, angle), SPEED[speed] || SPEED.medium);
   }
   return ok;
 }
@@ -1120,7 +1155,12 @@ let playing = null;
 function play() {
   clearTimeout(playing);
   const { brand, name } = S.spec, cn = anchors.cargoName;
-  const script = [
+  const script = mode === 'under' ? [
+    [`${brand} ${name}의 하부 구조입니다. ${PLATFORM[chassisOf(curSel()).key].title} 방식을 대표 형태로 그렸습니다.`, '<rotate: underbody (full, under-level, slow)>'],
+    ['앞쪽 동력 장치와 서스펜션입니다.', '<zoom: under-front (medium, under-level, slow)>'],
+    ['뒤쪽 서스펜션입니다.', '<zoom: under-rear (medium, under-level, slow)>'],
+    ['실제 차량의 부식·누유·사고 여부는 리프트 점검이나 성능점검기록부로 확인해 주세요.', '<rotate: underbody (full, under-level, slow)>'],
+  ] : [
     [`요청하신 ${brand} ${name} 매물입니다. 먼저 전체 모습부터 보여 드릴게요.`, '<mark: none> <rotate: overall (full, eye-level, slow)>'],
     ['앞쪽 램프 구성을 가까이서 보시죠.', '<zoom: headlight (closeup, eye-level, slow)>'],
     [`${cn} 위치입니다. 용량은 다른 후보와 제원표 수치로 비교해 드릴게요.`, '<mark: cargo-on> <rotate: cargo (medium, top-level, medium)>'],
@@ -1167,6 +1207,8 @@ function selectGen() {
   document.getElementById('carSub').textContent = `${TYPE_LABEL[type]} · ${sel.code} (${sel.years})${sel.current ? ' · 신차' : ' · 중고차'}`;
   showSF(sel);
   showMarket(brandSel.value, sel);
+  showChassis(sel);
+  if (preferUnder) { startUnder(sel); return; }
   if (preferReal && sel.uid) startReal(sel);
   else setMode('proc');
   flyTo(cameraPose('overall', 'full', 'eye-level'), 900);
@@ -1379,6 +1421,7 @@ const modelNote = document.getElementById('modelNote');
 const flipBtn = document.getElementById('flipBtn');
 const realBtn = document.getElementById('useReal'), procBtn = document.getElementById('useProc');
 const sfFrame = document.getElementById('sfFrame'), sfStatus = document.getElementById('sfStatus'), creditEl = document.getElementById('credit');
+let preferUnder = false; // 하부 보기를 켠 채 차종을 바꾸면 하부 보기 유지
 let preferReal = true;   // 실제 모델이 있으면 실제 모델로 보여 줌
 let mode = 'proc';       // 'real' 실제 모델(Sketchfab) · 'proc' 단순 모델 · 'glb' 불러온 파일
 let sf = null;           // { api, uid, calib }
@@ -1412,6 +1455,7 @@ function showMarket(brand, sel) {
 }
 function setMode(m, note) {
   mode = m;
+  if (m !== 'under') leaveUnder();
   stage.classList.toggle('real', m === 'real');
   realBtn.classList.toggle('on', m === 'real');
   procBtn.classList.toggle('on', m === 'proc');
@@ -1756,7 +1800,7 @@ function loadGLB(file) {
   const url = URL.createObjectURL(file);
   gltfLoader.load(url, gltf => {
     URL.revokeObjectURL(url);
-    clearGLB(); stopSF();
+    clearGLB(); stopSF(); preferUnder = false;
     const model = gltf.scene;
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const wrap = new THREE.Group(); wrap.add(model);
@@ -1779,14 +1823,197 @@ flipBtn.onclick = () => {
   if (mode === 'real' && sf && sf.calib) { sf.calib.F = neg(sf.calib.F); runCommand('<rotate: overall (full, eye-level, medium)>'); }
 };
 document.getElementById('glb').onchange = e => { loadGLB(e.target.files[0]); e.target.value = ''; };
-realBtn.onclick = () => { preferReal = true; clearGLB(); startReal(curSel()); };
+realBtn.onclick = () => { preferReal = true; preferUnder = false; clearGLB(); startReal(curSel()); };
 procBtn.onclick = () => {
-  preferReal = false; clearGLB(); stopSF(); setMode('proc');
+  preferReal = false; preferUnder = false; clearGLB(); stopSF(); setMode('proc');
   flyTo(cameraPose('overall', 'full', 'eye-level'), 900);
 };
 stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('dragging'); });
 stage.addEventListener('dragleave', () => stage.classList.remove('dragging'));
 stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('dragging'); loadGLB(e.dataTransfer.files[0]); });
+// =====================================================================
+// 하부 보기: 3D Builds로 설계한 하부 5종을 차종 치수(축거·윤거·바퀴)에 맞춰 배치
+// 제조사 도면이 아니라 구동 방식과 뒤 서스펜션별 대표 구조
+// =====================================================================
+const PLATFORM = {
+  ff_beam: { title: '앞바퀴굴림 · 토션빔', desc: '엔진을 가로로 놓고 앞바퀴를 굴립니다. 뒤는 좌우 바퀴를 비틀림 빔으로 잇습니다.' },
+  ff_multi: { title: '앞바퀴굴림 · 멀티링크', desc: '엔진을 가로로 놓고 앞바퀴를 굴립니다. 뒤는 여러 개의 링크로 좌우가 따로 움직입니다.' },
+  fr: { title: '뒷바퀴굴림 · 멀티링크', desc: '엔진을 세로로 놓고 추진축과 뒤 디퍼렌셜로 뒷바퀴를 굴립니다.' },
+  ev: { title: '전기차 · 바닥 배터리', desc: '앞뒤 바퀴 사이 바닥에 배터리 팩을 깔고 모터로 바퀴를 굴립니다.' },
+  ladder: { title: '사다리꼴 프레임', desc: '차체와 별도인 사다리꼴 프레임에 엔진과 서스펜션을 답니다. 뒤는 일체식 차축과 판스프링입니다.' },
+};
+const CHASSIS = {   // 차종 → [유형, 차이점]. 없는 차종은 전기차 ev, 나머지 ff_multi
+  '캐스퍼': ['ff_beam'], '모닝': ['ff_beam'], '레이': ['ff_beam'], '아르카나': ['ff_beam'], '트랙스 크로스오버': ['ff_beam'],
+  '아반떼': ['ff_beam', '일부 사양(N 라인 등)은 뒤가 멀티링크입니다.'],
+  '코나': ['ff_beam', '일부 사양은 뒤가 멀티링크입니다.'],
+  '셀토스': ['ff_beam', '네바퀴굴림은 뒤가 멀티링크입니다.'],
+  '티볼리': ['ff_beam', '네바퀴굴림은 뒤 서스펜션이 다를 수 있습니다.'],
+  '트레일블레이저': ['ff_beam', '일부 사양은 뒤에 보조 링크(Z링크)가 더해집니다.'],
+  'G70': ['fr'], 'G80': ['fr'], 'G90': ['fr'], 'GV70': ['fr'], 'GV80': ['fr'],
+  '5시리즈': ['fr'], 'X5': ['fr', '네바퀴굴림이라 실제로는 앞 추진축이 더 있습니다.'], 'E-클래스': ['fr'],
+  'GLC': ['fr', '네바퀴굴림이라 실제로는 앞 추진축이 더 있습니다.'],
+  'XC60': ['ff_multi', '네바퀴굴림 사양은 뒤 구동축이나 뒤 모터가 더 있습니다.'],
+  '타스만': ['ladder'],
+  '렉스턴 스포츠': ['ladder', '코일 스프링 5링크 사양도 있습니다.'],
+  '렉스턴': ['ladder', '실제 뒤 서스펜션은 판스프링이 아니라 코일 스프링 방식입니다.'],
+};
+const CHASSIS_GEN = { '그랜드 스타렉스': ['fr', '실제 뒤 서스펜션은 일체식 차축(5링크 또는 판스프링)입니다.'] };
+const FRONT_MOTOR = new Set(['EV3']);   // 앞 모터 기본, 나머지 전기차는 뒤 모터 기본
+const SYSTEMS = ['차체', '동력', '배기', '연료', '현가', '조향', '제동', '배터리'];
+
+function chassisOf(sel) {
+  const rec = Object.values(CARS).flat().find(r => r[0] === sel.name), ev = !!(rec[6] && rec[6].ev);
+  const [key, note = ''] = CHASSIS_GEN[sel.code] || CHASSIS[sel.name] || [ev ? 'ev' : 'ff_multi'];
+  return { key, note, motor: key === 'ev' ? (FRONT_MOTOR.has(sel.name) ? 'front' : 'rear') : null };
+}
+function showChassis(sel) {
+  const c = chassisOf(sel), P = PLATFORM[c.key];
+  const motor = c.motor ? ` 기본 사양은 ${c.motor === 'front' ? '앞' : '뒤'} 모터이며, 네바퀴굴림은 앞뒤에 모두 있습니다.` : '';
+  document.getElementById('underInfo').innerHTML = `<b>${P.title}</b><br>${P.desc}${motor}` +
+    (c.note ? `<br><span class="hint">${c.note}</span>` : '') +
+    '<br><span class="hint">제조사 도면이 아닌 유형별 대표 구조이며, 축거와 바퀴 크기는 차종 치수에 맞췄습니다.</span>';
+}
+
+const underPanel = document.getElementById('underPanel'), underBtn = document.getElementById('useUnder'), underTag = document.getElementById('underTag');
+const underLight = new THREE.DirectionalLight(0xffffff, 1.5); underLight.position.set(1.5, -5, 2.5); underLight.visible = false; scene.add(underLight);
+const underFill = new THREE.HemisphereLight(0xdfe6ea, 0xffffff, 0.35); underFill.visible = false; scene.add(underFill);
+let underRoot = null, underToken = 0, underPick = null;
+const underShow = { body: true, wheel: true, sys: null };
+
+const platformCache = {};
+function loadPlatform(key) {
+  return platformCache[key] ??= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = `car-underbody/${key}.js`; s.onload = res; s.onerror = () => rej(new Error('load ' + key));
+    document.head.append(s);
+  }).then(async () => {
+    const { meta, data } = window.UNDERBODY[key]; window.UNDERBODY[key] = null;
+    const raw = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    const buf = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    let o = 0;
+    for (const p of meta.parts) {
+      const d = new Int32Array(buf, o, p.i); o += p.i * 4;
+      p.index = new Uint32Array(p.i); let a = 0; for (let k = 0; k < p.i; k++) p.index[k] = a += d[k];
+    }
+    for (const p of meta.parts) {
+      const d = new Int16Array(buf, o, p.v * 3); o += p.v * 6;
+      p.pos = new Float32Array(p.v * 3);
+      for (let c = 0; c < 3; c++) { let a = 0; for (let k = 0; k < p.v; k++) { a = (a + d[c * p.v + k]) << 16 >> 16; p.pos[k * 3 + c] = a / 1e4; } }
+    }
+    for (const p of meta.parts) {
+      const d = new Int8Array(buf, o, p.v * 3); o += p.v * 3;
+      p.nor = new Float32Array(p.v * 3);
+      for (let c = 0; c < 3; c++) for (let k = 0; k < p.v; k++) p.nor[k * 3 + c] = d[c * p.v + k] / 127;
+    }
+    return meta;
+  }).catch(e => { delete platformCache[key]; throw e; });
+}
+
+// 기준 하부(축거·윤거·바퀴 반지름)를 고른 차의 치수로 옮김
+// 앞·뒤 부품은 차축과 함께 이동, 가운데 부품은 축 사이에서 늘이고 줄임, 바퀴·브레이크는 바퀴 중심 기준으로 크기 조정
+function fitUnder(meta) {
+  const hb = meta.wheelbase / 2000, tr = meta.track / 1000, rr = meta.tyreRadius / 1000;
+  const [xf, xb] = S.wheelsX, R = S.tireR, tw = 0.2 + 0.05 * Math.min(1, (S.W - 1.55) / 0.4);
+  const tc = 2 * (S.halfW(S.uOf(xf)) - tw / 2 - 0.02), kz = tc / tr, kr = R / rr;
+  // 가운데 부품의 경계(뷰어 x = -CAD y). 앞·뒤 부품은 차축에서 이 경계까지 함께 움직임
+  const bf = -meta.zoneBorders.front / 1000, bb = -meta.zoneBorders.rear / 1000, nf = xf + bf - hb, nb = xb + bb + hb;
+  let mf = 0, mb = 0;
+  for (const p of meta.parts) if (p.system !== '바퀴') for (let k = 0; k < p.pos.length; k += 3) { mf = Math.max(mf, p.pos[k] - hb); mb = Math.max(mb, -hb - p.pos[k]); }
+  const of = Math.min(1, (S.L / 2 - xf - 0.1) / mf), ob = Math.min(1, (xb + S.L / 2 - 0.1) / mb);   // 짧은 오버행에 맞춤
+  return p => {
+    const out = new Float32Array(p.pos.length), hub = p.zone !== 'mid' && !p.name.startsWith('spare') && (p.system === '바퀴' || p.system === '제동');
+    for (let k = 0; k < out.length; k += 3) {
+      const x = p.pos[k], y = p.pos[k + 1], z = p.pos[k + 2], ax = p.zone === 'front' ? hb : -hb, cx = p.zone === 'front' ? xf : xb;
+      if (hub) { out[k] = cx + (x - ax) * kr; out[k + 1] = R + (y - rr) * kr; out[k + 2] = z + Math.sign(z) * (tc - tr) / 2; continue; }
+      out[k] = p.zone === 'mid' ? nb + (x - bb) / (bf - bb) * (nf - nb)
+        : cx + (x > hb ? (x - hb) * of : x < -hb ? (x + hb) * ob : x - ax);
+      out[k + 1] = y + R - rr; out[k + 2] = z * kz;
+    }
+    return out;
+  };
+}
+
+async function startUnder(sel) {
+  clearGLB(); stopSF(); leaveUnder(); preferUnder = true;
+  const token = ++underToken, c = chassisOf(sel);
+  setMode('under', '하부 모델을 불러오는 중입니다…');
+  underBtn.textContent = '하부 보기 끝내기'; underPanel.hidden = false;
+  controls.maxPolarAngle = Math.PI; controls.minDistance = 0.6;
+  underLight.visible = underFill.visible = true; renderer.toneMappingExposure = 0.8; applyMarks(); applyUnder();
+  runCommand('<rotate: underbody (full, under-level, medium)>');
+  let meta;
+  try { meta = await loadPlatform(c.key); }
+  catch (e) { console.warn(e); if (token === underToken) { preferUnder = false; setMode('proc', '하부 모델을 불러오지 못했습니다. car-underbody 폴더가 함께 있는지 확인해 주세요.'); } return; }
+  if (token !== underToken) return;
+  const fit = fitUnder(meta); underRoot = new THREE.Group();
+  for (const p of meta.parts) {
+    if (c.motor && /^(motor|half_shaft)_(front|rear)/.test(p.name) && !p.name.includes(c.motor)) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(fit(p), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(p.nor.slice(), 3));
+    g.setIndex(new THREE.BufferAttribute(p.index, 1));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.color, metalness: p.metal, roughness: p.rough }));
+    m.userData = { ko: p.ko, system: p.system, color: p.color }; underRoot.add(m);
+  }
+  carRoot.add(underRoot);
+  const has = SYSTEMS.filter(s => underRoot.children.some(m => m.userData.system === s));
+  if (!has.includes(underShow.sys)) underShow.sys = null;
+  const el = document.getElementById('uSystems'); el.innerHTML = '';
+  for (const s of has) {
+    const b = document.createElement('button'); b.textContent = s; b.dataset.sys = s;
+    b.onclick = () => { underShow.sys = underShow.sys === s ? null : s; underPick = null; applyUnder(); }; el.append(b);
+  }
+  applyUnder();
+  modelNote.textContent = '하부 구조를 보는 중입니다. 마우스로 돌리면 위아래 어디서든 볼 수 있습니다.';
+}
+function applyUnder() {
+  if (car) car.children.forEach((o, i) => { o.visible = i === 0 ? underShow.body : false; if (i === 0) o.castShadow = false; });
+  if (underRoot) for (const m of underRoot.children) {
+    const { system, color } = m.userData, off = underShow.sys && system !== underShow.sys, hit = underPick && underPick.mesh === m;
+    m.visible = system !== '바퀴' || underShow.wheel;
+    m.material.transparent = !!off; m.material.opacity = off ? 0.1 : 1; m.material.depthWrite = !off;
+    m.material.emissive.set(hit ? 0x1e8a80 : 0x000000); m.material.emissiveIntensity = 0.55;
+    m.material.color.set(color); m.material.needsUpdate = true;
+  }
+  document.getElementById('uBody').classList.toggle('on', underShow.body);
+  document.getElementById('uWheel').classList.toggle('on', underShow.wheel);
+  document.querySelectorAll('#uSystems button').forEach(b => b.classList.toggle('on', b.dataset.sys === underShow.sys));
+  underTag.hidden = !underPick;
+  if (underPick) underTag.innerHTML = `${underPick.mesh.userData.ko}<small>${underPick.mesh.userData.system} 계통</small>`;
+}
+function leaveUnder() {
+  underToken++;
+  if (underRoot) { carRoot.remove(underRoot); underRoot.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); underRoot = null; }
+  if (underPanel.hidden) return;
+  underPick = null; underTag.hidden = true; underPanel.hidden = true; underBtn.textContent = '하부 구조 보기';
+  underLight.visible = underFill.visible = false; renderer.toneMappingExposure = 1;
+  controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 1.2;
+  if (car) { car.children.forEach(o => { o.visible = true; }); car.children[0].castShadow = true; }
+  applyMarks();
+}
+function placeUnderTag(w, h) {
+  if (!underPick) return;
+  v.copy(underPick.pos).project(camera);
+  underTag.style.left = ((v.x + 1) / 2 * w) + 'px'; underTag.style.top = ((1 - v.y) / 2 * h) + 'px';
+}
+underBtn.onclick = () => {
+  clearTimeout(playing); cap.classList.remove('show');
+  if (mode === 'under') { preferUnder = false; selectGen(); } else startUnder(curSel());
+};
+document.querySelectorAll('#underCams button').forEach(b => { b.onclick = () => { clearTimeout(playing); cap.classList.remove('show'); runCommand(b.dataset.cmd); }; });
+document.getElementById('uBody').onclick = () => { underShow.body = !underShow.body; applyUnder(); };
+document.getElementById('uWheel').onclick = () => { underShow.wheel = !underShow.wheel; applyUnder(); };
+let downAt = null;
+canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (mode !== 'under' || !underRoot || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+  const hit = ray.intersectObjects(underRoot.children.filter(m => m.visible && m.material.opacity === 1))[0];
+  underPick = hit ? { mesh: hit.object, pos: hit.point } : null; applyUnder();
+});
+if (/[?&]debug\b/.test(location.search)) window.__under = () => ({ underRoot, S, mode, camera, controls, chassisOf, CARS, GENS, brandSel, modelSel, genSel, underShow });
+
 brandSel.onchange = () => { fillModels(); selectCar(); };
 modelSel.onchange = selectCar;
 
@@ -1833,7 +2060,7 @@ function frame(now) {
     const d0 = tween.p0.distanceTo(tween.t0), d1 = tween.p1.distanceTo(tween.t1);
     camera.position.lerpVectors(tween.p0, tween.p1, e).sub(controls.target);
     camera.position.setLength(d0 + (d1 - d0) * e).add(controls.target);
-    if (camera.position.y < 0.2) camera.position.y = 0.2;
+    if (mode !== 'under' && camera.position.y < 0.2) camera.position.y = 0.2;
     if (k === 1) tween = null;
   }
   controls.update();
@@ -1846,6 +2073,7 @@ function frame(now) {
     el.style.display = visible ? 'block' : 'none';
     if (visible) { el.style.left = ((v.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - v.y) / 2 * h) + 'px'; }
   });
+  placeUnderTag(w, h);
   requestAnimationFrame(frame);
 }
 
