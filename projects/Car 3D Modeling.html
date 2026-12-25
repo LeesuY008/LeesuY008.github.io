@@ -369,11 +369,17 @@ const COLORS = [
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 필요할 때만 그림: 카메라나 장면이 바뀔 때만 렌더링하고, 움직이는 동안은 해상도를 낮췄다가 멈추면 선명하게 다시 그림
+const FULL_RATIO = () => Math.min(devicePixelRatio, 2);
+let ratio = 0, moveRatio = Math.min(FULL_RATIO(), 1.5), dirty = true, movedAt = -1e9, frameAt = 0, slow = 0, fast = 0;
+function setRatio(r) { if (Math.abs(r - ratio) > 0.01) { ratio = r; renderer.setPixelRatio(r); dirty = true; } }
+function redraw() { dirty = true; renderer.shadowMap.needsUpdate = true; }   // 장면이 바뀌었을 때 (그림자도 다시 계산)
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;                    // 차는 고정이라 카메라만 돌 때는 그림자를 다시 계산하지 않음
+setRatio(FULL_RATIO());
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xeef1f3);
@@ -384,7 +390,7 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 120);
 camera.position.set(6, 1.8, 6);
 const controls = new OrbitControls(camera, canvas);
 controls.target.set(0, 0.8, 0);
-controls.enableDamping = true;
+controls.enableDamping = true; controls.dampingFactor = 0.14;   // 손을 떼면 바로 멈추게
 controls.minDistance = 1.2; controls.maxDistance = 18;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.autoRotateSpeed = 1.2;
@@ -1090,6 +1096,7 @@ function applyMarks() {
   if (cargo) cargo.visible = shown.cargo;
   [...FADE, ...Object.values(GRILLE_MAT)].forEach(m => { m.opacity = shown.cargo ? 0.18 : mode === 'under' ? (m === MAT.trim ? 0.03 : 0.09) : 1; m.depthWrite = m.opacity === 1; });
   document.getElementById('tCargo').classList.toggle('on', shown.cargo);
+  redraw();
 }
 
 // =====================================================================
@@ -1454,7 +1461,7 @@ function showMarket(brand, sel) {
     `<a href="${q(name + ' ' + code + ' 중고차 시세')}" target="_blank" rel="noopener">중고차 시세 보기</a></div>`;
 }
 function setMode(m, note) {
-  mode = m;
+  mode = m; redraw();
   if (m !== 'under') leaveUnder();
   stage.classList.toggle('real', m === 'real');
   realBtn.classList.toggle('on', m === 'real');
@@ -1733,6 +1740,7 @@ function startReal(sel) {
         sf = { api, uid, calib: null, paint: null };
         pickSwatch(colorsEl.querySelector('.sw.orig'));
         setupPaint(api, token);
+        // 환경 그림자(shadowEnabled)는 끄지 말 것: 햇빛까지 사라져 차가 7~21% 어두워짐
         // 작성자가 걸어 둔 카메라 제한(좌우 회전 범위·최소 거리)을 풀어 360도 돌려 볼 수 있게 함
         try { await sfCall(api, 'setEnableCameraConstraints', false, {}); } catch {}
         if (!CALIB_OK.has(uid)) {
@@ -1814,12 +1822,12 @@ function loadGLB(file) {
     wrap.position.set(-c.x, -box.min.y, -c.z);
     glbRoot = new THREE.Group(); glbRoot.add(wrap);
     carRoot.add(glbRoot);
-    car.visible = false;
+    car.visible = false; redraw();
     setMode('glb', `${file.name} · 전장 ${S.L.toFixed(2)}m에 맞춰 표시 중. 앞뒤가 반대면 '방향 뒤집기'를 누르세요.`);
   }, undefined, () => { URL.revokeObjectURL(url); modelNote.textContent = '파일을 읽지 못했습니다. .glb 파일인지 확인해 주세요.'; });
 }
 flipBtn.onclick = () => {
-  if (mode === 'glb' && glbRoot) glbRoot.rotation.y += Math.PI;
+  if (mode === 'glb' && glbRoot) { glbRoot.rotation.y += Math.PI; redraw(); }
   if (mode === 'real' && sf && sf.calib) { sf.calib.F = neg(sf.calib.F); runCommand('<rotate: overall (full, eye-level, medium)>'); }
 };
 document.getElementById('glb').onchange = e => { loadGLB(e.target.files[0]); e.target.value = ''; };
@@ -1939,7 +1947,7 @@ async function startUnder(sel) {
   setMode('under', '하부 모델을 불러오는 중입니다…');
   underBtn.textContent = '하부 보기 끝내기'; underPanel.hidden = false;
   controls.maxPolarAngle = Math.PI; controls.minDistance = 0.6;
-  underLight.visible = underFill.visible = true; renderer.toneMappingExposure = 0.8; applyMarks(); applyUnder();
+  underLight.visible = underFill.visible = true; sun.castShadow = false; renderer.toneMappingExposure = 0.8; applyMarks(); applyUnder();
   runCommand('<rotate: underbody (full, under-level, medium)>');
   let meta;
   try { meta = await loadPlatform(c.key); }
@@ -1975,6 +1983,7 @@ function applyUnder() {
     m.material.emissive.set(hit ? 0x1e8a80 : 0x000000); m.material.emissiveIntensity = 0.55;
     m.material.color.set(color); m.material.needsUpdate = true;
   }
+  redraw();
   document.getElementById('uBody').classList.toggle('on', underShow.body);
   document.getElementById('uWheel').classList.toggle('on', underShow.wheel);
   document.querySelectorAll('#uSystems button').forEach(b => b.classList.toggle('on', b.dataset.sys === underShow.sys));
@@ -1986,7 +1995,7 @@ function leaveUnder() {
   if (underRoot) { carRoot.remove(underRoot); underRoot.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); underRoot = null; }
   if (underPanel.hidden) return;
   underPick = null; underTag.hidden = true; underPanel.hidden = true; underBtn.textContent = '하부 구조 보기';
-  underLight.visible = underFill.visible = false; renderer.toneMappingExposure = 1;
+  underLight.visible = underFill.visible = false; sun.castShadow = true; renderer.toneMappingExposure = 1;
   controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 1.2;
   if (car) { car.children.forEach(o => { o.visible = true; }); car.children[0].castShadow = true; }
   applyMarks();
@@ -2012,7 +2021,7 @@ canvas.addEventListener('pointerup', e => {
   const hit = ray.intersectObjects(underRoot.children.filter(m => m.visible && m.material.opacity === 1))[0];
   underPick = hit ? { mesh: hit.object, pos: hit.point } : null; applyUnder();
 });
-if (/[?&]debug\b/.test(location.search)) window.__under = () => ({ underRoot, S, mode, camera, controls, chassisOf, CARS, GENS, brandSel, modelSel, genSel, underShow });
+if (/[?&]debug\b/.test(location.search)) window.__under = () => ({ renderer, scene, sun, car, tick, underRoot, S, mode, camera, controls, chassisOf, CARS, GENS, brandSel, modelSel, genSel, underShow });
 
 brandSel.onchange = () => { fillModels(); selectCar(); };
 modelSel.onchange = selectCar;
@@ -2026,7 +2035,7 @@ function pickSwatch(b) { colorsEl.querySelectorAll('.sw').forEach(x => x.classLi
   if (hex !== null) b.style.background = '#' + hex.toString(16).padStart(6, '0');
   b.onclick = () => {
     if (mode === 'real') { if (!paintSF(hex)) return; }
-    else MAT.paint.color.setHex(hex ?? PROC_DEFAULT);
+    else { MAT.paint.color.setHex(hex ?? PROC_DEFAULT); redraw(); }
     pickSwatch(b);
   };
   colorsEl.appendChild(b);
@@ -2040,19 +2049,31 @@ const spinBtn = document.getElementById('tSpin');
 spinBtn.onclick = () => { controls.autoRotate = !controls.autoRotate; spinBtn.classList.toggle('on', controls.autoRotate); };
 document.getElementById('play').onclick = play;
 controls.addEventListener('start', () => { tween = null; });
+controls.addEventListener('change', () => { dirty = true; movedAt = performance.now(); });
 
 // =====================================================================
 // 루프
 // =====================================================================
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true;
 }
 new ResizeObserver(resize).observe(stage);
 resize();
 
 const v = new THREE.Vector3();
+// 움직이는 동안의 프레임 간격을 보고 해상도를 조절 (느리면 낮추고, 여유가 있으면 올림)
+function adapt(now) {
+  const dt = now - frameAt; frameAt = now;
+  if (dt > 250) return;                                     // 막 움직이기 시작함
+  if (dt > 24) { slow++; fast = 0; } else if (dt < 18.5) { fast++; if (fast % 8 === 0) slow = 0; }
+  if (slow >= 4) { moveRatio = Math.max(0.7, moveRatio * 0.82); slow = fast = 0; }
+  else if (fast >= 90) { moveRatio = Math.min(FULL_RATIO(), 1.5, moveRatio * 1.15); fast = 0; }
+}
+const tick = { drawn: 0, force: null, get ratio() { return ratio; }, get moveRatio() { return moveRatio; } };   // 점검용
 function frame(now) {
+  requestAnimationFrame(frame);
+  if (mode === 'real') return;                              // 실제 모델은 Sketchfab이 그림
   if (tween) {
     const k = Math.min(1, (now - tween.start) / tween.ms), e = ease(k);
     controls.target.lerpVectors(tween.t0, tween.t1, e);
@@ -2064,7 +2085,14 @@ function frame(now) {
     if (k === 1) tween = null;
   }
   controls.update();
-  if (mode !== 'real') renderer.render(scene, camera);
+  const moving = performance.now() - movedAt < 160;
+  if (tick.force) { setRatio(tick.force); } else {
+  if (moving) adapt(now);
+  setRatio(moving ? moveRatio : FULL_RATIO());
+  }
+  if (!dirty) return;
+  dirty = false; tick.drawn++;
+  renderer.render(scene, camera);
   const w = stage.clientWidth, h = stage.clientHeight;
   markers.forEach(({ el, pos, group, normal }) => {
     const facing = !normal || v.copy(camera.position).sub(pos).dot(normal) > 0;
@@ -2074,7 +2102,6 @@ function frame(now) {
     if (visible) { el.style.left = ((v.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - v.y) / 2 * h) + 'px'; }
   });
   placeUnderTag(w, h);
-  requestAnimationFrame(frame);
 }
 
 brandSel.value = '현대'; fillModels();
