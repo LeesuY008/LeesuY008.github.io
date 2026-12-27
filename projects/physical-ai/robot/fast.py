@@ -24,7 +24,7 @@ def run(seed=0, push=True, t_end=12.0, stop=True, lite=False):
                     *p.get("ksw", (1, 1)), *p.get("kst", (ka, ka)), p.get("po", 0.0), *p.get("kstk", (1, 1)), float("air" in p), *p.get("air", (0, 0)), p.get("kf", 0.0),
                     *[x for k in ks[:3] for x in (*p.get("stop", {}).get(k, (0, 0, 0)), *JOINT[k][0])]], float)
     if 'run2' in p: import run2; L.set_run2(np.array(run2.vec(p['run2'])), 1)
-    else: L.set_run2(np.zeros(59), 0)
+    else: L.set_run2(np.zeros(61), 0)
     L.set_log(float(LOG))
     N = int(round((t_end + sim.WARM) / r.m.opt.timestep)); noise = np.random.default_rng(seed).standard_normal((N, 15))
     names = J6 + ["rootx", "rootz", "rooty"]; cap = int(t_end * LOG) + 5; rec = np.zeros((cap, 28)); st = np.zeros(cap + 1, np.int32); fall, sat = D(), D()

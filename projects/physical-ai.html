@@ -282,11 +282,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=18';
-import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=18';
+import { sample, analyze, mergePhysics, MASS, G, JOINTS } from './physical-ai/biomech.js?v=19';
+import { CONCEPTS, ROADMAP, ROBOT_PARTS } from './physical-ai/concepts.js?v=19';
 
 /* 걸음새·속도 고르기: physical-ai/g/index.json 에 있는 조합마다 물리 시뮬레이션을 따로 돌려 구워 두었다 */
-const VER = 'v=18';
+const VER = 'v=19';
 const GIDX = await fetch(`physical-ai/g/index.json?${VER}`).then((r) => r.json());
 const GAIT = GIDX.gaits.find((g) => g.id === new URLSearchParams(location.search).get('g')) || GIDX.gaits.find((g) => g.id === GIDX.default);
 const GDIR = `physical-ai/g/${GAIT.id}/`;
@@ -320,7 +320,7 @@ const TF = (() => {
   const noise = SPEC.trials.filter((t) => t[0] === 'noise').sort((a, b) => a[1] - b[1]);
   const nOk = noise.slice(0, (noise.findIndex((t) => t[2] < 3) + 1 || noise.length + 1) - 1).pop();
   const gs = PARAMS.gs || {};
-  const R2 = PARAMS.run2;                                   // 뛰기: 땅을 차는 제어기(run2.py)
+  const R2 = PARAMS.run2;                                   // 걷기·뛰기 공통 제어기(run2.py)
   const gains = R2 ? [['엉덩이', 'H'], ['디딤 무릎', 'K'], ['디딤 발목', 'A'], ['흔들 무릎', 'k'], ['흔들 발목', 'a'], ['몸통', 'T']].map(([n, k]) => `${n} ${Math.round(R2['kp' + k])}/${Math.round(R2['kd' + k])}`).join(', ') : ['hip', 'knee', 'ankle', 'torso'].map((k, i) => `${['엉덩이', '무릎', '발목', '몸통'][i]} ${Math.round(PARAMS.kp[k] * (gs[k] ?? 1))}/${Math.round(PARAMS.kd[k] * Math.sqrt(gs[k] ?? 1))}`).join(', ');
   return {
     gait: `${RUN ? '뛰기' : '걷기'} ${g.kmh} km/h`, rec: pc(g.rec), cot: g.cot.toFixed(2), swing: Math.round(g.swing),
@@ -330,7 +330,7 @@ const TF = (() => {
     cmp: RUN ? '뛰기는 걷기보다 이동 비용이 큽니다. 몸을 공중으로 띄웠다가 받아 내야 하기 때문이고, 사람도 뛸 때 걸을 때보다 1 m당 에너지가 더 듭니다.'
       : `이 걸음은 디딤 무릎 평균 ${g.knee}°, 착지 무릎 ${g.land}°, 흔들 무릎 최대 ${Math.round(g.swing)}°, 몸통 숙임 ${g.pitch}°입니다. 사람은 각각 약 5~15°, 5°, 60°, 0~5°입니다.${g.kmh >= 6 ? ' 빠른 걸음이라 착지 무릎과 몸통이 사람보다 더 굽습니다.' : ''}`,
     runnote: RUN ? `${g.v * 3.6 < g.kmh * 0.92 ? `목표는 ${g.kmh} km/h지만 지금 모터와 무게(65.8 kg)로 넘어지지 않는 속도는 ${(g.v * 3.6).toFixed(1)} km/h입니다. 착지 힘이 다리 뼈대를 시험한 하중보다 커서 실물에서는 쓰면 안 되는 걸음입니다. ` : ''}이 로봇의 ${g.kmh} km/h 뛰기는 두 발이 모두 뜬 체공이 ${pc(g.flight)}%입니다(사람은 약 20~35%). 순서는 착지(발이 닿는 순간 주기를 0으로 맞춤) → 눌림(무릎과 발목이 스프링처럼 받음) → 차기(발목과 무릎으로 땅을 밈) → 공중(두 다리를 크게 휘두름)입니다. 최대 지면반력은 체중의 ${g.peak_bw}배입니다. 엉덩이 모터가 정격보다 훨씬 큰 힘을 내므로 실제 로봇이라면 수 초에서 수십 초짜리 전력 질주로 봐야 합니다. 사람처럼 힘줄에 에너지를 담았다 돌려받지 못하고 발가락도 꺾이지 않아, 몸이 오르내리는 폭은 사람보다 작고 걸음 수는 더 많습니다. 더 가까워지려면 다리에 실제 스프링(직렬 탄성 구동기)이 필요합니다.`
-      : `이 로봇의 ${g.kmh} km/h 걷기는 두 발이 모두 뜬 순간이 ${pc(g.flight)}%로 거의 없으니 걷기입니다. 다만 두 발이 함께 닿아 있는 시간은 ${pc(g.double)}%로 사람보다 훨씬 짧습니다. 앞발이 닿자마자 뒷발을 드는 제어(SIMBICON 상태 기계) 때문입니다. 착지 순간 지면반력은 체중의 ${g.peak_bw}배입니다(사람 뒤꿈치 착지는 약 1.2배). 실제 로봇은 발바닥 고무나 발목 스프링으로 이 충격을 줄입니다.`,
+      : `이 로봇의 ${g.kmh} km/h 걷기는 두 발이 모두 뜬 순간이 ${pc(g.flight)}%로 거의 없으니 걷기입니다. 다만 두 발이 함께 닿아 있는 시간은 ${pc(g.double)}%로 사람(약 20~25%)보다 짧습니다. 순서는 뒤꿈치 착지 → 디딤 → 두 발이 함께 닿은 동안 뒷발 발목으로 밀기 → 흔들기입니다. 최대 지면반력은 체중의 ${g.peak_bw}배입니다(사람 걷기는 약 1.2배). 실제 로봇은 발바닥 고무나 발목 스프링으로 이 충격을 줄입니다.`,
   };
 })();
 const TX = (s) => String(s).replace(/\{(\w+)\}/g, (m, k) => TF[k] ?? m);
@@ -704,7 +704,7 @@ function buildRobotTab() {
       [['shoulder', '어깨'], ['elbow', '팔꿈치']].map(([k, nm]) => { const r = S.arm[k], m = r.motor;
         return `<tr><td style="white-space:nowrap">${nm}</td><td>${esc(m.name)}<br><small>${m.kg} kg · ${f0(m.N)}:1</small></td><td>${r.rms} / ${m.rated} N·m<br>(${f0(100 * r.rms / m.rated)}%)</td><td>${r.peak} / ${m.peak} N·m</td><td>${r.rpm} / ${m.rpm0} rpm</td></tr>`; }).join('') + '</tbody>';
     const h = S.arm_hold;
-    $('#rarmnote').textContent = `다리와 달리 팔은 물리 시뮬레이션 안에서 움직이지 않습니다. 화면 속 팔 동작을 내는 데 필요한 힘을 거꾸로 계산한 추정값입니다. 팔을 앞으로 곧게 뻗고 1 kg을 들면 어깨 ${h['1'][0]}, 팔꿈치 ${h['1'][1]} N·m가 계속 걸리고, 2 kg이면 ${h['2'][0]}, ${h['2'][1]} N·m입니다.`;
+    $('#rarmnote').textContent = `다리와 달리 팔은 물리 시뮬레이션 안에서 움직이지 않습니다. 걸음 박자에 맞춰 몸 옆에서 작게 흔들리도록 만든 동작(arm.py)입니다. 화면 속 팔 동작을 내는 데 필요한 힘을 거꾸로 계산한 추정값입니다. 팔을 앞으로 곧게 뻗고 1 kg을 들면 어깨 ${h['1'][0]}, 팔꿈치 ${h['1'][1]} N·m가 계속 걸리고, 2 kg이면 ${h['2'][0]}, ${h['2'][1]} N·m입니다.`;
   }
   const over = JK.filter(([k]) => q[k].rms_torque > MO[k].rated), near = JK.filter(([k]) => q[k].rms_torque > .85 * MO[k].rated && q[k].rms_torque <= MO[k].rated);
   $('#rheat').textContent = (over.length ? `${over.map((x) => x[1]).join('·')}의 평균 부하가 정격을 넘습니다. 계속 이렇게 움직이면 모터가 과열되므로 실제 로봇에서는 짧게만 가능합니다.${MO.hip.hold && q.hip.rms_torque > MO.hip.rated ? ` 엉덩이 모터가 멈춘 채 이 정도 토크를 내면 약 ${MO.hip.hold}초를 버팁니다(제조사 표에서 계산).` : ''}` : '모든 관절의 평균 부하가 정격 안에 있습니다.')
@@ -727,7 +727,7 @@ function buildRobotTab() {
       <div class="where">어디에: ${esc(pt.where)}</div>
       <p>${esc(TX(pt.why.replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m)))}</p>
       <div class="chips">${pt.learn.map((x) => `<span>${esc(TX(x))}</span>`).join('')}</div></article>`).join('');
-  $('#rdl').innerHTML = [['biped.xml', 'MuJoCo 로봇 모델'], ['robot/biped.py', '모델 만드는 코드'], ['robot/sim.py', '제어기·시뮬레이션'], ['robot/spec.py', '사양 계산'], ['robot/run2.py', '뛰기 제어기'], ['robot/opt3.py', '걷기 찾기'], ['robot/optr.py', '뛰기 찾기'], ['robot/human_run.py', '사람 달리기 목표'], ['robot/motors.py', '실제 모터 사양'], ['robot/design_mass.json', '설계에서 뽑은 무게'], [`g/${GAIT.id}/robot_spec.json`, '사양 결과'], [`g/${GAIT.id}/params.json`, '이 걸음의 제어 매개변수']]
+  $('#rdl').innerHTML = [['biped.xml', 'MuJoCo 로봇 모델'], ['robot/biped.py', '모델 만드는 코드'], ['robot/sim.py', '제어기·시뮬레이션'], ['robot/spec.py', '사양 계산'], ['robot/run2.py', '걷기·뛰기 제어기'], ['robot/optr.py', '걸음 찾기'], ['robot/human_run.py', '사람 걷기·달리기 목표'], ['robot/arm.py', '팔 동작'], ['robot/motors.py', '실제 모터 사양'], ['robot/design_mass.json', '설계에서 뽑은 무게'], [`g/${GAIT.id}/robot_spec.json`, '사양 결과'], [`g/${GAIT.id}/params.json`, '이 걸음의 제어 매개변수']]
     .map(([f, d]) => `<a href="physical-ai/${f}" download style="color:var(--fb);font-size:13px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;text-decoration:none">${esc(d)} · ${esc(f.split('/').pop())}</a>`).join('');
 }
 function drawTS() {

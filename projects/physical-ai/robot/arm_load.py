@@ -1,7 +1,7 @@
-"""팔(어깨·팔꿈치) 모터에 필요한 토크·속도. 팔은 뷰어와 같은 동작(반대쪽 다리의 0.7배로 흔듦)을 하고, 어깨는 몸통과 함께 움직인다.
+"""팔(어깨·팔꿈치) 모터에 필요한 토크·속도. 팔은 뷰어와 같은 동작(arm.py)을 하고, 어깨는 몸통과 함께 움직인다.
 2분절 역동역학(라그랑주) + 회전자 반사 관성. 사용: python arm_load.py"""
 import json, sys, numpy as np
-import motors
+import motors, arm
 JS, JE = (motors.ARM[k]["J"] * motors.ARM[k]["N"] ** 2 for k in ("shoulder", "elbow"))
 G = 9.81; L1 = .29
 K = {1: np.array([-1, 8, 0, -8, 1]) / 12, 2: np.array([2, -1, -2, -1, 2]) / 7}
@@ -22,9 +22,8 @@ def loads(d):
     F = d["fb"]; dt = 1 / d["fps"]; P = [f["pts"] for f in F]; ph = np.array([f["pitch"] for f in F])
     D = lambda y, n: np.convolve(y, K[n], 'same') / dt ** n          # Savitzky–Golay(5점, 3차) 미분
     sh = np.array([p["hat"] for p in P]) + .47 * np.stack([-np.sin(ph), np.cos(ph)], 1); ax, az = D(sh[:, 0], 2), D(sh[:, 1], 2); r = []
-    for o in "LR":
-        v = np.array([np.array(p[o + "shank"]) - np.array(p[o + "thigh"]) for p in P])
-        run = "run2" in d.get("params", {}); a = .7 * np.arctan2(v[:, 0], -v[:, 1]) + (-.25 if run else .03); b = a + (1.5 + np.maximum(0, a) * .3 if run else .25 + np.maximum(0, a) * .6); t1, t2 = a + ph, b + ph
+    for a, b in arm.arm_angles(F, d["fps"]).values():
+        t1, t2 = a + ph, b + ph
         ts, te = tau(t1, t2, D(t1, 1), D(t2, 1), D(t1, 2), D(t2, 2), ax, az)
         r.append((ts + JS * D(a, 2), te + JE * D(b - a, 2), D(a, 1), D(b - a, 1)))
     q = [np.concatenate([x[i][6:-6] for x in r]) for i in range(4)]

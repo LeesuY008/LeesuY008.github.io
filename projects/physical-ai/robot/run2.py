@@ -7,8 +7,8 @@
 import math
 NAMES = ["T", "v0", "cv", "cx", "torso", "kpT", "kdT", "kpH", "kdH", "kpK", "kdK", "kpk", "kdk", "kpA", "kdA", "kpa", "kda",
          "po", "poc", "pow", "kf", "kfc", "kfw", "hf", "gv", "smooth",
-         "fl", "ft", "ta"]        # 발이 떨어질 때 주기를 fl 쪽으로 ft 만큼 맞춤, 공중에서 몸통 세우기 비율
-DEF = dict(fl=.36, ft=0., ta=0.)
+         "fl", "ft", "ta", "ds", "ct"]  # 발이 떨어질 때 주기를 fl 쪽으로 ft 만큼 맞춤, 공중에서 몸통 세우기 비율, 걷기에서 두 발이 닿은 동안 뒷발이 땅을 미는 비율(뛰기 0), 빨라지면 걸음 박자도 빨라지는 정도(ct)
+DEF = dict(fl=.36, ft=0., ta=0., ds=0., ct=0.)
 CURV = ["thigh", "knee", "ankle"]; NK = 10
 
 
@@ -31,11 +31,11 @@ class Run2:
 
     def __call__(self, s, contact, dt):
         q = self.q; st, sw = self.stance, "R" if self.stance == "L" else "L"
-        self.f += dt / q["T"]
+        ev = s["vcom"] - q["v0"]; w = min(1.8, max(.6, 1 + q["ct"] * ev)) / q["T"]; self.f += dt * w
         if contact[sw] and self.f > .25:
             self.stance = sw; st, sw = sw, st; self.f = 0.0; self.air = False; self.steps += 1
         elif not contact[st] and self.f > .15 and not self.air: self.air = True; self.f += q["ft"] * (q["fl"] - self.f)
-        self.state = int(self.air); f = self.f; g = min(f + .5, .999); ev = s["vcom"] - q["v0"]; w = 1 / q["T"]; w2 = w if f + .5 < .999 else 0.0
+        self.state = int(self.air); f = self.f; g = min(f + .5, .999); w2 = w if f + .5 < .999 else 0.0
         z = min(1.0, max(0.0, (g - .55) / .3)); z = z * z * (3 - 2 * z)
         ref = {}
         for sd, ph, r in ((st, f, w), (sw, g, w2)):
@@ -51,6 +51,9 @@ class Run2:
             tau[sd + "hip"] = q["kpH"] * (self.tg[n] - meas[n]) + q["kdH"] * (ref[n][1] - s["drooty"] - s["d" + sd + "hip"])
             for c, x in zip(("knee", "ankle"), K):
                 n = sd + c; tau[n] = q["kp" + x] * (self.tg[n] - s[n]) + q["kd" + x] * (ref[n][1] - s["d" + n])
+        if q["ds"] and f < .25 and contact[sw] and not self.air:      # 두발 디딤: 뒷발은 떨어질 때까지 디딤용 스프링으로 땅을 민다
+            n = sw + "ankle"; h = min(2.0, max(0.0, 1 - q["gv"] * ev))
+            tau[n] += q["ds"] * ((q["kpA"] - q["kpa"]) * (self.tg[n] - s[n]) + (q["kdA"] - q["kda"]) * (ref[n][1] - s["d" + n]) - h * q["po"] * bump(f + .5, q["poc"], q["pow"]))
         tt = q["kpT"] * (q["torso"] - s["rooty"]) - q["kdT"] * s["drooty"]
         if not on:
             tau["Lhip"] -= .5 * q["ta"] * tt; tau["Rhip"] -= .5 * q["ta"] * tt

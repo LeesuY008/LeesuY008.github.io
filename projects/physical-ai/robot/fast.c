@@ -19,7 +19,7 @@ static void com(const mjModel* m, const mjData* d, int hat, double* x, double* z
   for (int i = 0; i < m->nv; i++) { *vx += J[i] * d->qvel[i]; *vz += J[2 * m->nv + i] * d->qvel[i]; }
 }
 // ---- 사람처럼 땅을 차는 뛰기(run2.py 와 같은 계산) ----
-static double R2[59]; static int r2on = 0; static double LOGHZ = 30, IMPACT = 0;
+static double R2[61]; static int r2on = 0; static double LOGHZ = 30, IMPACT = 0;
 double get_impact(void) { return IMPACT; }   // 넘어지기 전 10 ms 평균 지면반력 최대(N, 한 발)
 void set_run2(const double* p, int on) { r2on = on; if (on) memcpy(R2, p, sizeof R2); }
 void set_log(double hz) { LOGHZ = hz; }
@@ -29,10 +29,10 @@ static void curve(const double* k, double f, double* v, double* s) {
 static double bump(double f, double c, double w) { double x = (f - c) / w; return exp(-x * x); }
 typedef struct { int st, air, init; double f, tg[6]; } R2s;
 static void run2(R2s* S, const St* s, double* tau, int* steps) {
-  enum { T, V0, CV, CX, TOR, KPT, KDT, KPH, KDH, KPK, KDK, KPk, KDk, KPA, KDA, KPa, KDa, PO, POC, POW, KF, KFC, KFW, HF, GV, SM, FL, FT, TA, CU }; const double* q = R2;
-  int st = S->st, sw = 1 - st; S->f += 0.001 / q[T];
+  enum { T, V0, CV, CX, TOR, KPT, KDT, KPH, KDH, KPK, KDK, KPk, KDk, KPA, KDA, KPa, KDa, PO, POC, POW, KF, KFC, KFW, HF, GV, SM, FL, FT, TA, DS, CT, CU }; const double* q = R2;
+  int st = S->st, sw = 1 - st; double ev = s->vcom - q[V0], w = fmin(1.8, fmax(.6, 1 + q[CT] * ev)) / q[T]; S->f += 0.001 * w;
   if (s->con[sw] && S->f > .25) { S->st = sw; st = sw; sw = 1 - st; S->f = 0; S->air = 0; (*steps)++; } else if (!s->con[st] && S->f > .15 && !S->air) { S->air = 1; S->f += q[FT] * (q[FL] - S->f); }
-  double f = S->f, g = fmin(f + .5, .999), ev = s->vcom - q[V0], w = 1 / q[T], w2 = f + .5 < .999 ? w : 0, z = fmin(1, fmax(0, (g - .55) / .3)); z = z * z * (3 - 2 * z);
+  double f = S->f, g = fmin(f + .5, .999), w2 = f + .5 < .999 ? w : 0, z = fmin(1, fmax(0, (g - .55) / .3)); z = z * z * (3 - 2 * z);
   double ref[6], dr[6], me[6];
   for (int c = 0; c < 3; c++) { curve(q + CU + 10 * c, f, &ref[3 * st + c], &dr[3 * st + c]); dr[3 * st + c] *= w; curve(q + CU + 10 * c, g, &ref[3 * sw + c], &dr[3 * sw + c]); dr[3 * sw + c] *= w2; }
   ref[3 * sw] += z * (q[CV] * ev + q[CX] * (s->comx - s->ank[st]));
@@ -43,6 +43,8 @@ static void run2(R2s* S, const St* s, double* tau, int* steps) {
     tau[o] = q[KPH] * (S->tg[o] - me[o]) + q[KDH] * (dr[o] - s->dpy - s->dq[o]);
     tau[o + 1] = q[sc ? KPK : KPk] * (S->tg[o + 1] - s->q[o + 1]) + q[sc ? KDK : KDk] * (dr[o + 1] - s->dq[o + 1]);
     tau[o + 2] = q[sc ? KPA : KPa] * (S->tg[o + 2] - s->q[o + 2]) + q[sc ? KDA : KDa] * (dr[o + 2] - s->dq[o + 2]); }
+  if (q[DS] != 0 && f < .25 && s->con[sw] && !S->air) { int o = 3 * sw + 2; double h = fmin(2, fmax(0, 1 - q[GV] * ev));
+    tau[o] += q[DS] * ((q[KPA] - q[KPa]) * (S->tg[o] - s->q[o]) + (q[KDA] - q[KDa]) * (dr[o] - s->dq[o]) - h * q[PO] * bump(f + .5, q[POC], q[POW])); }
   double tt = q[KPT] * (q[TOR] - s->py) - q[KDT] * s->dpy;
   if (S->air) { tau[0] -= .5 * q[TA] * tt; tau[3] -= .5 * q[TA] * tt; }
   if (!S->air) { double h = fmin(2, fmax(0, 1 - q[GV] * ev)); int o = 3 * st;
