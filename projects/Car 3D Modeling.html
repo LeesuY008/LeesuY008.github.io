@@ -15,6 +15,8 @@
   body { background: var(--paper); color: var(--ink);
     font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
   .app { display: flex; height: 100vh; }
+  /* 사이트에서 홈 배지 줄이 위에 붙으면 그 높이만큼 줄여 아래쪽 막대가 잘리지 않게 함 */
+  @media (min-width: 761px) { #g-bar + .app { height: calc(100vh - 46px); } }
   .stage { position: relative; flex: 1; min-width: 0; }
   #c { display: block; width: 100%; height: 100%; }
   .top { position: absolute; left: 20px; top: 16px; pointer-events: none; }
