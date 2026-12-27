@@ -342,7 +342,6 @@ kbd{font-family:var(--font);font-size:12px;line-height:16px;font-weight:500;colo
 .glabel.grp{font-size:13px;font-weight:600;padding:4px 12px;max-width:180px;border-color:var(--border-strong);z-index:1}
 .glabel.lec b,.glabel.lec span,.glabel.grp span{display:block}
 .glabel.lec span,.glabel.grp span{font-weight:400;color:var(--muted);font-size:11px}
-.glabel.lec.mini span{display:none}
 
 /* ===== 창 ===== */
 .modal-bg{position:fixed;inset:0;background:rgba(22,21,19,.48);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -1470,14 +1469,15 @@ function statusBtns(id) {
    - 과목·자료 묶음·파트·개념을 구멍 뚫린 공으로, 연결을 금속 막대로 조립한 교구처럼 그린다.
      부품 모양은 3D Builds로 설계해 PART_DATA에 담았다. 원본과 만드는 방법은 3d/ 폴더에 있다.
    - 연관 연결 4종: ① prereq(먼저 → 다음) ② Claude가 적은 related ③ 같은 이름의 개념 ④ 설명에 다른 개념 이름이 등장
-   - 세계 좌표: 책상 면이 xy, 위가 +z. 과목 하나면 가운데 공을 중심으로 고리 배치
+   - 처음에는 뼈대(과목 → 묶음 → 파트 → 개념)만 보인다. 연관은 공에 마우스를 올리거나 누르면 그 공 것만 나타난다
+   - 세계 좌표: 책상 면이 xy, 위가 +z. 파트는 과목 공 둘레에, 개념은 파트 바깥쪽 부채꼴에 놓는다
    - 화면은 바뀔 때만 다시 그린다 (카메라 조작, 강조, 자료·크기·테마 변경)
    페이지에서 가져다 쓰는 것: db, $, esc, ic, subjOf, lecOf, lecturesOf, groupsOf, groupId, lecName, findConcept, statusOf, statusBtns
    ========================================================= */
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.188.0/+esm';
 const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/controls/OrbitControls.js/+esm';
 const TYPE_LABEL = { subject: '과목', group: '자료 묶음', lecture: '파트', concept: '개념', term: '용어' };
-const gs = { subject: 'all', group: null, minImp: 2, terms: false, colorBy: 'subject', focus: null, hover: null };
+const gs = { subject: 'all', group: null, minImp: 2, impAuto: true, links: 'tree', terms: false, colorBy: 'subject', focus: null, hover: null };
 let G = null, gData = null, libPromise = null, mountToken = null;
 
 /* ---------- 색: 모두 CSS 변수에서 읽고, 없으면 아래 기본값 ---------- */
@@ -1527,45 +1527,20 @@ function buildGraph() {
 
   const subs = db.subjects.filter(s => gs.subject === 'all' || s.id === gs.subject);
   const single = subs.length === 1;
-  let ringR = 0;
-  // 넓은 화면이면 고리를 옆으로 늘려 자리를 다 쓴다
-  const box = $('graph'), aspect = box && box.clientHeight ? box.clientWidth / box.clientHeight : 1, kx = Math.max(1, Math.min(1.5, aspect * 0.85));
   subs.forEach(s => {
     const lecs = lecturesOf(s.id).filter(l => !gs.group || (l.group || '') === gs.group);
     // 가운데 공: 과목 화면이면 과목, 자료 묶음 화면이면 그 묶음
     const center = gs.group
       ? { id: groupId(s.id, gs.group), type: 'group', name: gs.group, subject: s.id, count: lecs.length }
       : { id: s.id, type: 'subject', name: s.name, subject: s.id };
-    if (single) { center.fx = 0; center.fy = 0; center.fz = 0; center.center = true; }
+    center.center = single;
     add(center);
-    // 파트를 둘레에 배치. 묶음이 여러 개면 묶음 사이에 한 칸씩 띄워 덩어리로 보이게
-    const groups = gs.group ? [] : groupsOf(s.id);
-    const gaps = groups.length > 1 ? groups.length : 0;
-    const R = 120 + 12 * lecs.length, slots = lecs.length + gaps, ang = {};
-    const start = slots === 2 && aspect > 1.2 ? Math.PI : -Math.PI / 2; // 파트가 둘이면 넓은 화면에서는 왼쪽·오른쪽
-    let slot = 0, prev = null;
-    lecs.forEach(l => {
-      const g = l.group || '';
-      if (gaps && prev !== null && g !== prev) slot++;
-      prev = g; ang[l.id] = start + (2 * Math.PI * slot++) / slots;
-    });
-    if (single) ringR = R;
-    groups.filter(g => g.name).forEach(g => {
-      const gn = { id: g.id, type: 'group', name: g.name, subject: s.id, count: g.lectures.length };
-      if (single) { // 묶음 공은 자기 파트들 방향, 가운데와 파트 사이에
-        const th = Math.atan2(g.lectures.reduce((n, l) => n + Math.sin(ang[l.id]), 0), g.lectures.reduce((n, l) => n + Math.cos(ang[l.id]), 0));
-        gn.fx = 0.5 * R * kx * Math.cos(th); gn.fy = -0.5 * R * Math.sin(th); gn.fz = 0;
-      }
-      add(gn);
+    (gs.group ? [] : groupsOf(s.id)).filter(g => g.name).forEach(g => {
+      add({ id: g.id, type: 'group', name: g.name, subject: s.id, count: g.lectures.length });
       link(center.id, g.id, 'tree');
     });
     lecs.forEach(l => {
-      // 파트 이름표에 보여줄 핵심 주제: 중요도 높은 개념 3개
-      const topics = l.concepts.slice().sort((a, b) => b.importance - a.importance).slice(0, 3)
-        .map(c => c.name.replace(/\(.*?\)/g, '').trim());
-      const ln = { id: l.id, type: 'lecture', name: lecName(l), subject: s.id, lec: l.id, group: l.group || '', topics };
-      if (single) { ln.fx = R * kx * Math.cos(ang[l.id]); ln.fy = -R * Math.sin(ang[l.id]); ln.fz = 0; }
-      add(ln);
+      add({ id: l.id, type: 'lecture', name: lecName(l), subject: s.id, lec: l.id, group: l.group || '' });
       link(!gs.group && l.group ? groupId(s.id, l.group) : center.id, l.id, 'tree');
       l.concepts.filter(c => c.importance >= gs.minImp).forEach(c => {
         add({ id: c.id, type: 'concept', name: c.name, subject: s.id, lec: l.id, imp: c.importance, text: c.explanation,
@@ -1606,80 +1581,89 @@ function buildGraph() {
     if (k.length < 2) return;
     items.forEach(b => { if (b !== a && coreName(b.text).includes(k)) rel(a, b, '설명에 등장'); });
   });
-  // 연관이 많은 개념일수록 공을 크게
-  nodes.forEach(n => { n.relDeg = 0; });
-  links.forEach(l => { if (l.kind === 'rel') { byId[l.source].relDeg++; byId[l.target].relDeg++; } });
   nodes.forEach(n => { n.r = nodeRadius(n); });
-  return { nodes, links, byId, adj, hl: new Set(), fitted: false, ringR };
+  return { nodes, links, byId, adj, hl: new Set(), fitted: false, single };
 }
-function nodeRadius(n) {
-  if (n.type === 'subject' || n.center) return 19;
-  if (n.type === 'group') return 14.5;
+function nodeRadius(n) { // 개념은 중요도가 크기로 보이게
+  if (n.type === 'subject' || n.center) return 18;
+  if (n.type === 'group') return 12.5;
   if (n.type === 'lecture') return 12;
-  if (n.type === 'term') return 4.6;
-  return 4.9 + n.imp * 0.95 + Math.min(n.relDeg, 6) * 0.22;
+  if (n.type === 'term') return 3.4;
+  return [0, 4.3, 6, 8.6][n.imp] || 6;
+}
+/* 직접 고르기 전에는 보이는 개념 수에 맞춘다: ★★ 이상이 30개를 넘으면 ★★★부터 */
+function syncImp() {
+  if (gs.impAuto) {
+    const n = db.lectures.filter(l => (gs.subject === 'all' || l.subject_id === gs.subject) && (!gs.group || (l.group || '') === gs.group))
+      .reduce((k, l) => k + l.concepts.filter(c => c.importance >= 2).length, 0);
+    gs.minImp = n > 30 ? 3 : 2;
+  }
+  const el = document.querySelector('[data-g="minImp"]');
+  if (el) el.value = gs.minImp;
 }
 
-/* 힘 기반 배치. 파트끼리는 밀어내고, 개념은 자기 파트 둘레에 모이고, 공끼리는 겹치지 않게 한다.
-   같은 자료면 늘 같은 모양이 나온다(무작위 없음) */
+/* 배치 (무작위 없음: 같은 자료면 늘 같은 모양).
+   파트는 가운데 공 둘레에, 개념은 자기 파트의 바깥쪽 부채꼴에 줄지어 놓아 안쪽을 비운다. 과목이 여럿이면 칸을 나눠 나란히 */
 function layoutGraph(d) {
-  const N = d.nodes, n = N.length, single = !!d.ringR;
-  const X = new Float64Array(n * 3), V = new Float64Array(n * 3), fixed = new Uint8Array(n), idx = {}, kids = {};
-  N.forEach((a, i) => { idx[a.id] = i; });
-  const L = d.links.map(l => ({ s: idx[l.source], t: idx[l.target], tree: l.kind === 'tree' }));
-  const parent = new Int32Array(n).fill(-1), deg = new Float64Array(n);
-  L.forEach(l => { deg[l.s]++; deg[l.t]++; if (l.tree) parent[l.t] = l.s; });
-  const tops = N.filter(a => parent[idx[a.id]] < 0).length;
-  let top = 0;
-  N.forEach((a, i) => { // 부모가 먼저 나오는 순서라 부모 자리는 이미 정해져 있다
-    const p = parent[i], o = i * 3;
-    if (a.fx != null) { X[o] = a.fx; X[o + 1] = a.fy; X[o + 2] = a.fz; fixed[i] = 1; return; }
-    if (p < 0) { const th = 2 * Math.PI * top++ / tops, R = tops > 1 ? 70 + 50 * tops : 0; X[o] = R * Math.cos(th); X[o + 1] = R * Math.sin(th); return; }
-    const k = kids[p] = (kids[p] || 0) + 1, z = 1 - 2 * ((k * 0.618034) % 1), q = Math.sqrt(1 - z * z), th = k * 2.399963;
-    const dist = N[p].r + a.r + 16;
-    X[o] = X[p * 3] + dist * q * Math.cos(th); X[o + 1] = X[p * 3 + 1] + dist * q * Math.sin(th); X[o + 2] = X[p * 3 + 2] + dist * z * 0.8;
+  const kids = {}, child = new Set();
+  d.links.forEach(l => { if (l.kind === 'tree') { (kids[l.source] = kids[l.source] || []).push(d.byId[l.target]); child.add(l.target); } });
+  const tops = d.nodes.filter(n => !child.has(n.id)), box = $('graph');
+  const aspect = box && box.clientHeight ? box.clientWidth / box.clientHeight : 1.6;
+  const cols = Math.max(1, Math.min(tops.length, Math.round(Math.sqrt(tops.length * aspect)))), rows = Math.ceil(tops.length / cols);
+  const cells = tops.map(t => layoutSubject(t, kids, aspect * rows / cols));
+  const cw = Math.max(...cells.map(c => c.x1 - c.x0)) + 50, ch = Math.max(...cells.map(c => c.y1 - c.y0)) + 50;
+  cells.forEach((c, i) => {
+    const row = Math.floor(i / cols), inRow = Math.min(cols, tops.length - row * cols);
+    const ox = (i % cols - (inRow - 1) / 2) * cw - (c.x0 + c.x1) / 2, oy = ((rows - 1) / 2 - row) * ch - (c.y0 + c.y1) / 2;
+    if (tops.length > 1) c.nodes.forEach(n => { n.x += ox; n.y += oy; });
   });
-  const charge = N.map(a => a.type === 'lecture' ? -300 : a.type === 'subject' ? -150 : a.type === 'group' ? -200 : -55);
-  const want = L.map(l => {
-    if (!l.tree) return 62;
-    const a = N[l.s], b = N[l.t], base = a.r + b.r;
-    return a.type === 'lecture' ? base + 13 : base + (a.type === 'group' ? 58 : 66);
-  });
-  const ticks = n > 700 ? 120 : n > 400 ? 200 : 320, decay = 1 - Math.pow(0.001, 1 / ticks);
-  let alpha = 1;
-  for (let k = 0; k < ticks; k++) {
-    alpha *= 1 - decay;
-    for (let e = 0; e < L.length; e++) {
-      const s = L[e].s * 3, t = L[e].t * 3;
-      let x = X[t] + V[t] - X[s] - V[s], y = X[t + 1] + V[t + 1] - X[s + 1] - V[s + 1], z = X[t + 2] + V[t + 2] - X[s + 2] - V[s + 2];
-      const len = Math.sqrt(x * x + y * y + z * z) || 1e-3, f = (len - want[e]) / len * alpha * (L[e].tree ? 0.8 : 0.1);
-      const b = deg[L[e].s] / (deg[L[e].s] + deg[L[e].t]);
-      x *= f; y *= f; z *= f;
-      V[t] -= x * b; V[t + 1] -= y * b; V[t + 2] -= z * b;
-      V[s] += x * (1 - b); V[s + 1] += y * (1 - b); V[s + 2] += z * (1 - b);
-    }
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      if (fixed[i] && fixed[j]) continue;
-      const a = i * 3, b = j * 3;
-      const x = X[b] - X[a], y = X[b + 1] - X[a + 1], z = X[b + 2] - X[a + 2];
-      const d2 = Math.max(1, x * x + y * y + z * z);
-      let ka = charge[j] * alpha / d2, kb = -charge[i] * alpha / d2;
-      const gap = N[i].r + N[j].r + 5;
-      if (d2 < gap * gap) { const ds = Math.sqrt(d2), h = (gap - ds) / ds * 0.35; ka -= h; kb += h; } // 겹침 막기
-      V[a] += x * ka; V[a + 1] += y * ka; V[a + 2] += z * ka;
-      V[b] += x * kb; V[b + 1] += y * kb; V[b + 2] += z * kb;
-    }
-    for (let i = 0; i < n; i++) {
-      const o = i * 3;
-      if (fixed[i]) { V[o] = V[o + 1] = V[o + 2] = 0; continue; }
-      if (!single) { V[o] -= X[o] * 0.03 * alpha; V[o + 1] -= X[o + 1] * 0.07 * alpha; V[o + 2] -= X[o + 2] * 0.12 * alpha; } // 여러 과목이면 책상 위에 옆으로 모여 펼쳐지게
-      for (let c = 0; c < 3; c++) { V[o + c] *= 0.6; X[o + c] += V[o + c]; }
-    }
-  }
-  let mx = 0, my = 0;
-  if (!single) { for (let i = 0; i < n; i++) { mx += X[i * 3] / n; my += X[i * 3 + 1] / n; } }
-  N.forEach((a, i) => { a.x = X[i * 3] - mx; a.y = X[i * 3 + 1] - my; a.z = X[i * 3 + 2]; });
   d.links.forEach(l => { l.source = d.byId[endId(l.source)]; l.target = d.byId[endId(l.target)]; });
+}
+function layoutSubject(top, kids, aspect) {
+  const wide = aspect > 1.2, kx = Math.max(1, Math.min(1.5, aspect * 0.85)), ky = wide ? 1 : Math.min(1.7, 1.25 / Math.max(0.5, aspect)), of = n => kids[n.id] || [];
+  const direct = of(top).filter(n => n.type === 'lecture'), arcs = of(top).filter(n => n.type === 'group').map(g => ({ g, parts: of(g) }));
+  if (direct.length) arcs.push({ g: null, parts: direct });
+  // 파트마다 방향 정하기 (0 = 오른쪽, PI/2 = 앞쪽). 묶음이 둘이면 양쪽에 하나씩, 각각 위에서 아래로(좁으면 왼쪽에서 오른쪽으로) 읽게
+  const at = [], arc = (a, c, dir) => { a.th = c; a.parts.forEach((n, i) => at.push({ n, th: c + dir * Math.PI * 0.95 * ((i + 0.5) / a.parts.length - 0.5) })); };
+  if (arcs.length === 2) { arc(arcs[0], wide ? Math.PI : -Math.PI / 2, wide ? -1 : 1); arc(arcs[1], wide ? 0 : Math.PI / 2, wide ? 1 : -1); }
+  else if (arcs.length === 1 && (arcs[0].g || arcs[0].parts.length === 1)) arc(arcs[0], wide ? 0 : Math.PI / 2, wide ? 1 : -1);
+  else {
+    const gap = arcs.length > 1 ? 0.7 : 0, slots = arcs.reduce((k, a) => k + a.parts.length + gap, 0);
+    let k = 0;
+    arcs.forEach(a => {
+      const from = k;
+      a.parts.forEach(n => at.push({ n, th: (wide ? Math.PI : -Math.PI / 2) + 2 * Math.PI * k++ / slots }));
+      a.th = (wide ? Math.PI : -Math.PI / 2) + Math.PI * (from + k - 1) / slots;
+      k += gap;
+    });
+  }
+  const fans = at.map(a => fanOut(of(a.n)));
+  top.x = top.y = top.z = 0;
+  // 서로 다른 파트의 덩어리가 충분히 떨어질 때까지 고리를 키운다
+  let R = arcs.some(a => a.g) ? 128 : at.length > 1 ? 122 : 88;
+  for (let k = 0; k < 40; k++, R *= 1.07) {
+    at.forEach((a, i) => {
+      const x = Math.cos(a.th) * kx, y = -Math.sin(a.th) * ky, out = Math.atan2(y * (wide ? 0.45 : 1), x);
+      a.n.x = x * R; a.n.y = y * R; a.n.z = 0;
+      fans[i].forEach(f => { f.n.x = a.n.x + f.d * Math.cos(out - f.a); f.n.y = a.n.y + f.d * Math.sin(out - f.a); f.n.z = f.z; });
+    });
+    const sets = at.map((a, i) => [a.n, ...fans[i].map(f => f.n)]);
+    if (sets.every((p, i) => sets.every((q, j) => j <= i || p.every(m => q.every(n => Math.hypot(m.x - n.x, m.y - n.y) - m.r - n.r > 30))))) break;
+  }
+  arcs.forEach(a => { if (a.g) { a.g.x = 0.5 * R * kx * Math.cos(a.th); a.g.y = -0.5 * R * ky * Math.sin(a.th); a.g.z = 0; } });
+  const nodes = [top, ...arcs.filter(a => a.g).map(a => a.g), ...at.map(a => a.n), ...fans.flat().map(f => f.n)], ext = (k, f, g) => f(...nodes.map(n => n[k] + g * n.r));
+  return { nodes, x0: ext('x', Math.min, -1), x1: ext('x', Math.max, 1), y0: ext('y', Math.min, -1), y1: ext('y', Math.max, 1) };
+}
+/* 부채꼴: 중요한 개념이 안쪽 줄, 한 줄이 차면 바깥 줄로. 옆 공과는 이름이 들어갈 만큼 띄운다 */
+function fanOut(items) {
+  const list = items.slice().sort((a, b) => (b.imp || 0) - (a.imp || 0)), out = [], half = 1.2;
+  let d = 46, i = 0, row = 0;
+  while (i < list.length) {
+    const gap = list[i].type === 'term' ? 24 : 38, m = Math.min(Math.floor(2 * half * d / gap) + 1, list.length - i), step = m > 1 ? Math.min(2 * half / (m - 1), gap * 1.35 / d) : 0;
+    for (let k = 0; k < m; k++) out.push({ n: list[i++], d, a: (k - (m - 1) / 2) * step, z: (k + row) % 2 ? 9 : -4 });
+    d += gap * 0.92; row++;
+  }
+  return out;
 }
 
 /* ---------- 부품 데이터 풀기 ---------- */
@@ -1817,10 +1801,10 @@ function makeEngine(THREE, OrbitControls, geo) {
     // 책상 높이와 받침대
     let low = 0, R = 60;
     d.nodes.forEach(n => { low = Math.min(low, n.z - n.r); R = Math.max(R, Math.hypot(n.x, n.y) + n.r); });
-    floorZ = Math.min(low - 16, -52);
+    floorZ = Math.min(low - 12, -36);
     tops.forEach((n, i) => {
       set.feet.setMatrixAt(i, m4.compose(v1.set(n.x, n.y, floorZ), q4.identity(), sc.setScalar(n.r * 1.9)));
-      set.posts.setMatrixAt(i, m4.compose(v1.set(n.x, n.y, floorZ + n.r * 0.3), q4.identity(), sc.set(2.1, 2.1, n.z - n.r * 0.8 - floorZ - n.r * 0.3)));
+      set.posts.setMatrixAt(i, m4.compose(v1.set(n.x, n.y, floorZ + n.r * 0.3), q4.identity(), sc.set(1.8, 1.8, n.z - n.r * 0.8 - floorZ - n.r * 0.3)));
     });
     floor.position.z = floorZ; floor.scale.setScalar(R * 6);
     // 그림자 범위를 모형 크기에 맞춘다
@@ -1849,7 +1833,7 @@ function makeEngine(THREE, OrbitControls, geo) {
       const a = l.source, b = l.target;
       v3.set(b.x - a.x, b.y - a.y, b.z - a.z);
       const len = v3.length() || 1, ux = v3.x / len, uy = v3.y / len, uz = v3.z / len, r = linkWidth(l), color = linkColor(l);
-      placeOn(set.rods, i, a, ux, uy, uz, a.r * 0.8, r, Math.max(0.1, len - (a.r + b.r) * 0.8));
+      placeOn(set.rods, i, a, ux, uy, uz, a.r * 0.8, r, Math.max(0.1, len - (a.r + b.r) * 0.8) * (r ? 1 : 0));
       set.rods.setColorAt(i, col.set(color));
       if (l.kind === 'tree') {
         const h = r * 0.95;
@@ -1857,7 +1841,7 @@ function makeEngine(THREE, OrbitControls, geo) {
         placeOn(set.collars, c, b, -ux, -uy, -uz, b.r * 0.985, h, h); set.collars.setColorAt(c++, col);
       }
       if (l.dir) { // 고깔은 '다음' 개념 쪽 끝에, 뾰족한 쪽이 그 공을 향하게
-        const h = Math.max(1, r * 1.25), size = geo.cone.boundingBox.max.z * h;
+        const h = r && Math.max(1, r * 1.25), size = geo.cone.boundingBox.max.z * h;
         placeOn(set.cones, k, b, ux, uy, uz, -(b.r + size + 0.4), h, h);
         set.cones.setColorAt(k++, col.set(coneColor(l)));
       }
@@ -1865,7 +1849,7 @@ function makeEngine(THREE, OrbitControls, geo) {
     const tone = x => activeId() ? dim(x) : x;
     for (let i = 0; i < set.posts.count; i++) { set.posts.setColorAt(i, col.set(tone(gc().rod))); set.feet.setColorAt(i, col.set(tone(gc().foot))); }
     [set.rods, set.collars, set.cones, set.posts, set.feet].forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } });
-    floor.material.opacity = isDark() ? 0.42 : 0.17;
+    floor.material.opacity = isDark() ? 0.34 : 0.12;
     renderer.shadowMap.needsUpdate = true;
     draw();
   }
@@ -1925,7 +1909,7 @@ function makeEngine(THREE, OrbitControls, geo) {
     const t = { x: 0, y: 0, z: 0 }, f = dir.clone().normalize(), up = Math.max(0.2, f.z);
     let D = 400;
     for (let k = 0; k < 6; k++) {
-      D = Math.max(200, fitDistance(nodes, t, dir, padX, padY));
+      D = Math.max(330, fitDistance(nodes, t, dir, padX, padY));
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       nodes.forEach(n => { // 보는 방향이 앞(-y)이라 화면 가로는 x, 세로는 y와 z가 함께 만든다
         const x = n.x - t.x, y = n.y - t.y, z = n.z - t.z, w = D / Math.max(1, D - (x * f.x + y * f.y + z * f.z)), v = y * f.z - z * f.y;
@@ -1933,7 +1917,7 @@ function makeEngine(THREE, OrbitControls, geo) {
       });
       t.x += (x0 + x1) / 2; t.y += (y0 + y1) / 2 / up * 0.8;
     }
-    return { target: t, D: Math.max(200, fitDistance(nodes, t, dir, padX, padY)) };
+    return { target: t, D: Math.max(330, fitDistance(nodes, t, dir, padX, padY)) };
   }
   function resize() {
     if (!host) return;
@@ -2016,17 +2000,19 @@ function destroyGraph() { stopLabels(); if (G) { G.detach(); G = null; } mountTo
 /* ---------- 화면 조각 ---------- */
 /* 모형 + 조작 버튼 묶음. 과목 화면에서는 과목 선택 없이 작게 넣는다 */
 function graphBlock(withSubjectSelect) {
+  syncImp();
   const opt = (v, label, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${label}</option>`;
   return `<div class="g-controls">
       ${withSubjectSelect ? `<select data-g="subject" aria-label="과목">${opt('all', '모든 과목', gs.subject)}${db.subjects.map(s => opt(s.id, esc(s.name), gs.subject)).join('')}</select>` : ''}
       <select data-g="minImp" aria-label="중요도">${opt(3, '★★★ 핵심 개념만', gs.minImp)}${opt(2, '★★ 이상', gs.minImp)}${opt(1, '모든 개념', gs.minImp)}</select>
       <select data-g="colorBy" aria-label="색 기준">${opt('subject', '색: 과목별', gs.colorBy)}${opt('lecture', '색: 파트별', gs.colorBy)}${opt('status', '색: 준비도', gs.colorBy)}</select>
+      <select data-g="links" aria-label="보이는 연결">${opt('tree', '연결: 뼈대만', gs.links)}${opt('part', '연결: 파트 안까지', gs.links)}${opt('all', '연결: 모두', gs.links)}</select>
       <label><input type="checkbox" data-g="terms" ${gs.terms ? 'checked' : ''}>용어 포함</label>
       <button class="btn small quiet" data-act="g-reset">${ic('rotate-ccw')}전체 보기</button>
     </div>
     <div class="graph-wrap ${withSubjectSelect ? '' : 'compact'}"><div id="graph"></div><div class="graph-labels" id="graphLabels"></div><div class="graph-msg" id="graphMsg">개념 모형 불러오는 중…</div><div class="graph-panel" id="graphPanel"></div></div>
     <div class="legend" id="graphLegend"></div>
-    <div class="graph-help">끌면 돌아가고 스크롤하면 커집니다. 공을 누르면 이어진 것만 남고, 빈 곳을 누르면 풀립니다.</div>`;
+    <div class="graph-help">끌면 돌아가고 스크롤하면 커집니다. 공을 누르면 이어진 것만 남고 연관이 나타납니다. 빈 곳을 누르면 풀립니다.</div>`;
 }
 
 /* ---------- 이름표 ----------
@@ -2040,80 +2026,60 @@ function startLabels() {
   const html = n =>
     n.center || n.type === 'subject' ? `<div class="glabel subj">${esc(n.name)}</div>`
     : n.type === 'group' ? `<div class="glabel grp">${esc(n.name)}<span>파트 ${n.count}개</span></div>`
-    : n.type === 'lecture' ? `<div class="glabel lec"><b>${esc(n.name)}</b>${n.topics.length ? `<span>${n.topics.map(esc).join(' · ')}</span>` : ''}</div>`
+    : n.type === 'lecture' ? `<div class="glabel lec"><b>${esc(n.name)}</b></div>`
     : `<div class="glabel con ${n.imp === 3 ? 'key' : ''} ${n.type === 'term' ? 'term' : ''}">${esc(n.name.replace(/\(.*?\)/g, '').trim())}</div>`;
   layer.innerHTML = gData.nodes.map(html).join('');
-  // 크기를 한 번 재 둔다: 전체 / 축소(파트는 제목만)
   const els = gData.nodes.map((n, i) => ({ n, el: layer.children[i] }));
-  els.forEach(o => { o.full = [o.el.offsetWidth, o.el.offsetHeight]; o.mini = o.full; });
-  const lecs = els.filter(o => o.n.type === 'lecture' && !o.n.center);
-  lecs.forEach(o => o.el.classList.add('mini'));
-  lecs.forEach(o => { o.mini = [o.el.offsetWidth, o.el.offsetHeight]; });
-  lecs.forEach(o => o.el.classList.remove('mini'));
+  els.forEach(o => { o.wh = [o.el.offsetWidth, o.el.offsetHeight]; });     // 크기는 한 번만 재 둔다
   els.forEach(o => { const n = o.n; o.rank = n.center || n.type === 'subject' ? 0 : n.type === 'group' ? 0.5 : n.type === 'lecture' ? 1 : n.type === 'concept' ? 5 - n.imp : 9; });
   labelEls = { layer, els };
   G.draw();
 }
 function placeLabels() {
   if (!labelEls || !G || !labelEls.layer.isConnected) return;
-  const cam = G.camera().position, act = activeId(), { W, H } = G.size(), placed = [];
+  const cam = G.camera().position, act = activeId(), placed = [], panel = $('graphPanel');
+  let { W, H } = G.size();
+  if (panel && panel.classList.contains('open')) panel.offsetWidth < W * 0.6 ? W = panel.offsetLeft - 4 : H = panel.offsetTop - 4; // 설명 패널 밑으로는 이름표를 놓지 않는다
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const items = labelEls.els.map(o => {
     const n = o.n, d = Math.hypot(n.x - cam.x, n.y - cam.y, n.z - cam.z), hl = act ? gData.hl.has(n.id) : true;
     // 우선순위: 과목 → 묶음 → 파트 → 중요 개념 → 가까운 것. 강조 중이면 강조된 것 먼저, 고른 것이 맨 앞
     return { o, d, hl, p: G.screen(n.x, n.y, n.z), rpx: n.r * G.pxPerUnit(d), key: (n.id === act ? -1e6 : o.rank * 1e6) + (hl ? 0 : 2e7) + d };
   }).sort((a, b) => a.key - b.key);
-  const center = items.find(x => x.o.n.center), subjOfItem = {};
-  items.forEach(x => { if (x.o.n.type === 'subject') subjOfItem[x.o.n.id] = x; });
-  const sel = act && items.find(x => x.o.n.id === act);
+  const sel = act && items.find(x => x.o.n.id === act), partOf = {};
+  items.forEach(x => { if (x.o.n.type === 'lecture') partOf[x.o.n.id] = x; });
   if (sel) placed.push({ x: sel.p.x - sel.rpx, y: sel.p.y - sel.rpx, w: sel.rpx * 2, h: sel.rpx * 2 }); // 고른 공은 이름표로 가리지 않는다
-  items.forEach(({ o, p, d, hl, rpx }) => {
-    const n = o.n, t = n.type, subj = !!n.center || t === 'subject', small = t === 'concept' || t === 'term';
+  items.forEach(it => {
+    const { o, p, d, hl, rpx } = it, n = o.n, t = n.type, big = !!n.center || t === 'subject', small = t === 'concept' || t === 'term', px = G.pxPerUnit(d);
+    // 처음에는 ★★★ 개념 이름까지만. 나머지는 고르거나 가까이 갔을 때
+    const want = act ? hl : !small || n.imp === 3 || px > (n.imp === 2 ? 2.1 : 3);
+    let r = null;
     // 멀리 있는 이름표는 작게 (원근감)
-    const s = subj ? 1 : Math.max(small ? 0.8 : 0.72, Math.min(1.25, (small ? 0.82 : 1) * G.pxPerUnit(d)));
-    // 작은 이름표는 공이 화면 안에 있으면 가장자리에서 잘리지 않게 안으로 당긴다
-    const keepIn = (x, w) => p.x < 0 || p.x > W ? x : Math.max(4, Math.min(W - w - 4, x));
-    const rect = ([w, h]) => ({ x: keepIn(p.x - (w * s) / 2, w * s), y: p.y + rpx + 3, w: w * s, h: h * s });
-    const hub = t === 'lecture' && !act && (center || subjOfItem[n.subject]);
-    let r = rect(o.full), mini = false;
-    if (hub) { const best = partSpot(o, s, p, hub.p, items, placed, W, H, overlap); r = best.r; mini = best.mini; }
-    else if (o.mini !== o.full && ((act && n.id !== act) || placed.some(q => overlap(r, q)))) { r = rect(o.mini); mini = true; }
-    const off = p.behind || p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40;
-    const hit = placed.some(q => overlap(r, q));
-    let op = 1;
-    if (off || (act && !hl)) op = 0;             // 화면 밖이거나, 강조 중인데 이웃이 아님
-    else if (hit && !subj) op = 0;               // 겹치면 덜 중요한 쪽을 숨김
-    if (op) placed.push(r);
-    if (o.mini !== o.full) o.el.classList.toggle('mini', mini);
-    o.el.style.transform = `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px) scale(${s.toFixed(3)})`;
-    o.el.style.opacity = op;
-    o.el.style.visibility = op ? 'visible' : 'hidden';
+    const s = (W < 480 ? 0.86 : 1) * (big ? 1 : Math.max(small ? 0.88 : 0.9, Math.min(1.2, (small ? 0.8 : 0.9) * px)));
+    if (want && !p.behind && p.x > -20 && p.y > -20 && p.x < W + 20 && p.y < H + 20) r = labelSpot(it, s, partOf[n.lec], items, placed, W, H, overlap, small && !act);
+    if (r) { placed.push(r); o.el.style.transform = `translate(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px) scale(${s.toFixed(3)})`; }
+    o.el.style.opacity = r ? 1 : 0;
+    o.el.style.visibility = r ? 'visible' : 'hidden';
   });
 }
-
-/* 파트 이름표 자리: 자기 개념 덩어리의 네 둘레 가운데 공을 가장 덜 가리는 곳. 마땅한 곳이 없으면 제목만 남긴다 */
-function partSpot(o, s, p, hub, items, placed, W, H, overlap) {
-  let x0 = p.x, x1 = p.x, y0 = p.y, y1 = p.y;
-  items.forEach(k => {
-    if (k.o.n.lec !== o.n.id || k.p.behind) return;
-    x0 = Math.min(x0, k.p.x - k.rpx); x1 = Math.max(x1, k.p.x + k.rpx); y0 = Math.min(y0, k.p.y - k.rpx); y1 = Math.max(y1, k.p.y + k.rpx);
-  });
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, len = Math.hypot(cx - hub.x, cy - hub.y) || 1, ux = (cx - hub.x) / len, uy = (cy - hub.y) / len;
+/* 이름표 자리: 자기 공의 네 둘레 가운데 다른 공을 가장 덜 가리는 곳. 다른 이름표와 겹치지 않는 자리가 없으면 숨긴다(null) */
+function labelSpot({ o, p, rpx }, s, part, items, placed, W, H, overlap, strict) {
+  const w = o.wh[0] * s, h = o.wh[1] * s, small = o.n.type === 'concept' || o.n.type === 'term', out = small && part ? Math.sign(p.x - part.p.x) : 0;
   let best = null;
-  [[o.full, false], [o.mini, true]].forEach(([[fw, fh], mini]) => {
-    const w = fw * s, h = fh * s;
-    [[1, 0, x1 + 6, cy - h / 2], [-1, 0, x0 - 6 - w, cy - h / 2], [0, -1, cx - w / 2, y0 - 6 - h], [0, 1, cx - w / 2, y1 + 6],
-     [0, -1, x1 - w, y0 - 6 - h], [0, -1, x0, y0 - 6 - h], [0, 1, x1 - w, y1 + 6], [0, 1, x0, y1 + 6], [-1, 0, x0 - 6 - w, y0], [1, 0, x1 + 6, y0], [-1, 0, x0 - 6 - w, y1 - h], [1, 0, x1 + 6, y1 - h]].forEach(([dx, dy, x, y], i) => {
-      const r = { x: Math.max(4, Math.min(W - w - 4, x)), y: Math.max(4, Math.min(H - h - 4, y)), w, h };
-      let cost = (mini ? 7 : 0) - (dx * ux + dy * uy) * 4;                // 바깥쪽을 조금 더 좋아함
-      if (o.spot === i) cost -= 5;                                        // 돌릴 때 이리저리 튀지 않게 있던 자리를 지킴
-      items.forEach(k => { if (k.p.x > r.x - k.rpx && k.p.x < r.x + w + k.rpx && k.p.y > r.y - k.rpx && k.p.y < r.y + h + k.rpx) cost += k.o.n.lec === o.n.id ? 10 : 25; }); // 남의 파트를 덮으면 이름을 잘못 읽게 된다
-      if (placed.some(q => overlap(r, q))) cost += 1000;
-      if (!best || cost < best.cost) best = { cost, r, mini, i };
-    });
+  [[0, 1], [0, -1], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, -1], [-0.5, -1], [1, 0, 0.7], [1, 0, -0.7], [-1, 0, 0.7], [-1, 0, -0.7], [1, 0, 1.2], [-1, 0, 1.2], [1, 0, -1.6], [-1, 0, -1.6]].forEach(([dx, dy, up = 0], i) => {
+    const side = !dy, x = p.x - w / 2 + dx * (side ? w / 2 + rpx + 4 : w), y = p.y - h / 2 + dy * (h / 2 + rpx + 3) + up * h;
+    const r = { x: Math.max(4, Math.min(W - w - 4, x)), y: Math.max(4, Math.min(H - h - 4, y)), w, h };
+    if (placed.some(q => overlap(r, q))) return;
+    let cost = (i > 3 ? 4 : i === 1 ? 1.5 : side ? (dx === out ? 1 : 3) : 0) + Math.hypot(r.x - x, r.y - y) * 0.3;
+    if (o.spot === i) cost -= 3; // 돌릴 때 이리저리 튀지 않게 있던 자리를 지킴
+    let other = false;
+    items.forEach(k => { if (k.p.x > r.x - k.rpx && k.p.x < r.x + w + k.rpx && k.p.y > r.y - k.rpx && k.p.y < r.y + h + k.rpx) { if (k.o !== o && k.p.x > r.x && k.p.x < r.x + w && k.p.y > r.y && k.p.y < r.y + h) other = true; cost += k.o === o ? 6 : k.o.n.type === 'concept' || k.o.n.type === 'term' ? 10 : 22; } });
+    if (strict && other) return;                  // 처음 화면의 개념 이름은 다른 공을 덮느니 숨긴다
+    if (!best || cost < best.cost) best = { cost, r, i };
   });
+  if (!best) return null;
   o.spot = best.i;
-  return best;
+  return best.r;
 }
 
 /* ---------- 범례 ---------- */
@@ -2129,11 +2095,17 @@ function renderLegend() {
     ? subs.flatMap(s => lecturesOf(s.id)).filter(l => !gs.group || (l.group || '') === gs.group).map(l => `<span>${dot(lecColor(l.id))}${esc(lecName(l))}</span>`).join('')
     : `<span>${dot(c.bad)}모름${cnt('bad')}</span><span>${dot(c.mid)}애매${cnt('mid')}</span><span>${dot(c.good)}앎${cnt('good')}</span><span>${dot(c.fresh)}새 항목${cnt('')}</span>`;
   const line = x => `<span class="lline" style="background:${x}"></span>`;
-  const rels = gData ? gData.links.filter(l => l.kind === 'rel') : [];
-  h += `<span class="legend-break"></span><span>${line(c.rod)}파트 안 연관</span><span>${line(c.bridge)}파트를 넘는 연관</span>`;
-  if (rels.some(l => l.cross)) h += `<span>${line(c.cross)}과목을 넘는 연관</span>`;
-  if (rels.some(l => l.dir)) h += `<span><svg width="22" height="10" viewBox="0 0 22 10" style="vertical-align:-1px;margin-right:8px" aria-hidden="true"><path d="M0 5h9" stroke="${c.rod}" stroke-width="2"/><path d="M8 0.5v9L20 5z" fill="${c.cone}"/></svg>먼저 → 다음</span>`;
-  if (gData) h += `<span class="stat">연관 ${rels.length}개 · 파트 간 ${rels.filter(l => l.bridge).length}개${rels.some(l => l.cross) ? ` · 과목 간 ${rels.filter(l => l.cross).length}개` : ''}</span>`;
+  const rels = gData ? gData.links.filter(l => l.kind === 'rel') : [], shown = rels.filter(linkShown), hidden = rels.filter(l => !linkShown(l));
+  const inPart = l => !l.bridge && !l.cross, count = (ls, f) => ls.filter(f).length;
+  h += `<span class="legend-break"></span><span>${line(c.rod)}뼈대</span>`;
+  if (shown.some(inPart)) h += `<span>${line(mix(c.rod, c.center, 0.45))}파트 안 연관</span>`;
+  if (shown.some(l => l.bridge)) h += `<span>${line(c.bridge)}파트를 넘는 연관</span>`;
+  if (shown.some(l => l.cross)) h += `<span>${line(c.cross)}과목을 넘는 연관</span>`;
+  if (shown.some(l => l.dir)) h += `<span><svg width="22" height="10" viewBox="0 0 22 10" style="vertical-align:-1px;margin-right:8px" aria-hidden="true"><path d="M0 5h9" stroke="${c.rod}" stroke-width="2"/><path d="M8 0.5v9L20 5z" fill="${c.cone}"/></svg>먼저 → 다음</span>`;
+  const say = ls => [['파트 안', inPart], ['파트 간', l => l.bridge], ['과목 간', l => l.cross]].filter(([, f]) => ls.some(f)).map(([k, f]) => `${k} ${count(ls, f)}개`).join(' · ');
+  if (gs.focus) h += shown.length ? `<span class="stat">이어진 연관 ${shown.length}개</span>` : '';
+  else if (hidden.length) h += `<span class="stat">연관 ${say(hidden)}는 공을 누르면 보입니다</span>`;
+  else if (rels.length) h += `<span class="stat">연관 ${say(rels)}</span>`;
   el.innerHTML = h;
 }
 
@@ -2149,22 +2121,32 @@ function baseColor(n) {
 }
 const dim = x => mix(x, gc().bg, 0.84);
 const nodeColor = n => activeId() && !gData.hl.has(n.id) ? dim(baseColor(n)) : baseColor(n);
-function isHlLink(l) { const a = activeId(), s = endId(l.source), t = endId(l.target); return s === a || t === a; }
+function isHlLink(l) { // 고른 공에 이어진 연결. 파트를 고르면 그 파트 안의 연관까지
+  const a = activeId(), s = endId(l.source), t = endId(l.target);
+  return s === a || t === a || (l.kind === 'rel' && gData.byId[s].lec === a && gData.byId[t].lec === a);
+}
+function linkShown(l) {
+  if (l.kind === 'tree') return true;
+  if (activeId()) return isHlLink(l);
+  return gs.links === 'all' || (gs.links === 'part' && !l.bridge && !l.cross);
+}
 function linkColor(l) {
   const c = gc();
-  const x = l.kind === 'tree' ? c.rod : l.cross ? c.cross : l.bridge ? c.bridge : mix(c.rod, baseColor(gData.byId[endId(l.source)]), 0.35);
+  const x = l.kind === 'tree' ? c.rod : l.cross ? c.cross : l.bridge ? c.bridge : mix(c.rod, c.center, 0.45);
   return activeId() && !isHlLink(l) ? dim(x) : x;
 }
 const coneColor = l => activeId() && !isHlLink(l) ? dim(gc().cone) : gc().cone;
-function linkWidth(l) { // 막대 반지름
-  const on = activeId() && isHlLink(l) ? 1.5 : 1;
-  if (l.kind === 'tree') { const t = gData.byId[endId(l.target)].type; return (t === 'concept' || t === 'term' ? 0.95 : 1.7) * on; }
+function linkWidth(l) { // 막대 반지름. 숨긴 연결은 0
+  if (!linkShown(l)) return 0;
+  const on = activeId() && isHlLink(l) ? 1.4 : 1;
+  if (l.kind === 'tree') { const t = gData.byId[endId(l.target)].type; return (t === 'concept' || t === 'term' ? 0.55 : 1.15) * on; }
   return (l.cross ? 1.0 : l.bridge ? 0.8 : 0.6) * on;
 }
 function refreshGraphStyle() { if (G && gData) G.paint(); }
 
 /* ---------- 붙이기·바꾸기 ---------- */
 function applyGraphData() {
+  syncImp();
   gData = buildGraph();
   layoutGraph(gData);
   gs.focus = null; gs.hover = null;
@@ -2204,9 +2186,7 @@ function mountGraph() {
 const VIEW_DIR = { x: 0, y: -0.62, z: 0.785 };
 function fitView(ms) {
   if (!G || !gData || !gData.nodes.length) return;
-  const { W } = G.size(), wide = W > 560;
-  // 둘레의 파트 이름표가 들어갈 자리를 남긴다
-  const padX = gData.ringR ? (wide ? 128 : 34) : (wide ? 40 : 20), padY = gData.ringR ? (wide ? 42 : 62) : 30;
+  const { W } = G.size(), padX = W > 560 ? 70 : 30, padY = W > 560 ? 34 : 40; // 가장자리 이름표 자리
   const { target: t, D } = G.fitAll(gData.nodes, G.vec(VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z), padX, padY);
   G.cameraPosition({ x: t.x + VIEW_DIR.x * D, y: t.y + VIEW_DIR.y * D, z: t.z + VIEW_DIR.z * D }, t, ms);
 }
@@ -2223,21 +2203,22 @@ function focusGraphNode(n) {
   gs.focus = n.id; gs.hover = null;
   gData.hl = new Set([n.id, ...gData.adj[n.id]]);
   refreshGraphStyle();
-  // 지금 보는 방향을 유지한 채 그 공 쪽으로 다가간다. 이웃이 되도록 화면에 들어오게
-  const c = G.camera().position, t = G.target(), dir = G.vec(c.x - t.x, c.y - t.y, c.z - t.z).normalize();
-  const near = n.type === 'subject' || n.center ? 470 : n.type === 'group' ? 370 : n.type === 'lecture' ? 290 : 245;
+  renderLegend();
+  // 지금 보는 방향을 유지한 채, 이어진 공이 모두 들어오는 만큼만 다가간다. 파트를 고르면 자기 개념들만 담는다
+  const c = G.camera().position, t0 = G.target(), dir = G.vec(c.x - t0.x, c.y - t0.y, c.z - t0.z).normalize();
+  const own = [...gData.hl].map(id => gData.byId[id]), show = n.type === 'lecture' ? own.filter(m => m.lec === n.id) : own;
+  const mid = k => (Math.min(...show.map(m => m[k] - m.r)) + Math.max(...show.map(m => m[k] + m.r))) / 2, t = { x: mid('x'), y: mid('y'), z: mid('z') };
   showGraphPanel(n);
   // 설명 패널을 뺀 나머지 자리의 가운데에 놓는다 (넓은 화면은 오른쪽, 휴대폰은 아래쪽이 패널)
   const p = $('graphPanel'), { W, H } = G.size(), side = p && p.offsetWidth < W * 0.6;
   const sx = side ? (p.offsetWidth + 12) / 2 : 0, sy = p && !side ? (p.offsetHeight + 12) / 2 : 0;
-  const want = G.fitDistance([...gData.hl].map(id => gData.byId[id]), n, dir, 40 + sx, 30 + sy);
-  const D = Math.max(near, Math.min(want, near * 3.2));
+  const D = Math.max(260, G.fitDistance(show, t, dir, (side ? 60 : 44) + sx, 34 + sy));
   G.setShift(sx, sy);
-  G.cameraPosition({ x: n.x + dir.x * D, y: n.y + dir.y * D, z: n.z + dir.z * D }, n, 700);
+  G.cameraPosition({ x: t.x + dir.x * D, y: t.y + dir.y * D, z: t.z + dir.z * D }, t, 700);
 }
 function clearGraphFocus() {
   if (!gData) return;
-  gs.focus = null; gs.hover = null; gData.hl = new Set(); refreshGraphStyle();
+  gs.focus = null; gs.hover = null; gData.hl = new Set(); refreshGraphStyle(); renderLegend();
   const p = $('graphPanel'); if (p) p.classList.remove('open');
   if (G) G.setShift(0, 0);
 }
@@ -2249,7 +2230,7 @@ function showGraphPanel(n) {
   const relOf = id => gData.links.find(k => k.kind === 'rel' &&
     ((endId(k.source) === n.id && endId(k.target) === id) || (endId(k.target) === n.id && endId(k.source) === id)));
   const order = id => { const r = relOf(id); return !r ? 3 : !r.dir ? 2 : endId(r.target) === n.id ? 0 : 1; }; // 먼저 볼 것 → 다음 → 연관 → 나머지
-  const nbs = [...gData.adj[n.id]].map(id => gData.byId[id]).filter(Boolean).sort((a, b) => order(a.id) - order(b.id));
+  const nbs = [...gData.adj[n.id]].map(id => gData.byId[id]).filter(Boolean).sort((a, b) => order(a.id) - order(b.id) || (b.imp || 0) - (a.imp || 0));
   const LIMIT = 15;
   let h = `<div><span class="badge">${TYPE_LABEL[n.type]}</span> <b>${esc(n.name)}</b></div>`;
   if (n.type !== 'subject') h += `<div class="stat">${esc(s ? s.name : '')}${l && l.group && n.type !== 'group' ? ' · ' + esc(l.group) : ''}${l && n.type !== 'lecture' ? ' · ' + esc(lecName(l)) : ''}</div>`;
@@ -2283,9 +2264,9 @@ document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.g;
   if (!k) return;
   if (k === 'terms') gs.terms = e.target.checked;
-  else if (k === 'minImp') gs.minImp = +e.target.value;
+  else if (k === 'minImp') { gs.minImp = +e.target.value; gs.impAuto = false; } // 직접 고른 뒤에는 그대로 둔다
   else gs[k] = e.target.value;
-  if (k === 'colorBy') { refreshGraphStyle(); renderLegend(); }
+  if (k === 'colorBy' || k === 'links') { refreshGraphStyle(); renderLegend(); }
   else if (G) applyGraphData();                   // 아직 불러오는 중이면 고른 값만 기억해 둔다
 });
 /* 밝은/어두운 테마가 바뀌면 색만 다시 읽는다. 크기 변화는 엔진의 ResizeObserver가 맡는다 */
