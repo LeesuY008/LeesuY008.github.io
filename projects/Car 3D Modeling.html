@@ -1249,7 +1249,7 @@ function selectCar() {
   buildCar(brandSel.value, rec);
   loadInfo(brandSel.value, rec[0]);
   genSel.innerHTML = '';
-  gensOf(rec[0]).forEach(([code, years], i) => genSel.add(new Option(`${code} · ${years}${i === 0 ? ' (신차)' : ' (중고)'}`, i)));
+  gensOf(rec[0]).forEach(([code, years, , onSale], i) => genSel.add(new Option(`${code} · ${years}${i === 0 || onSale ? ' (신차)' : ' (중고)'}`, i)));
   genSel.disabled = genSel.options.length < 2;
   selectGen();
 }
@@ -1310,7 +1310,7 @@ async function loadInfo(brand, name) {
 // ---------- 차종별 무료 3D 모델 (Sketchfab, 2026-11-24·25 검색) ----------
 // [uid, 모델 이름, 작성자, 라이선스, GLB 용량(MB, 0 = 다운로드 불가·보기 전용), 비고]
 const SF = {
-  '캐스퍼': ['756bda485fc840babe274997874dde1a', '2023 Hyundai Casper', 'tonielpro520', 'CC BY', 55, ''],
+  '캐스퍼': ['6b632c4732d34024acaa1dbd6f8364a7', 'Hyundai Casper', 'ffgg12377g', '보기 전용', 0, ''],
   '아반떼': ['19ea8faf080140429e83fc6968fcfae1', '2021 Hyundai Elantra', 'koelkastasbers', 'Free Standard', 21, '부분변경 전 디자인'],
   '쏘나타': ['1fbb3fb20c274f1a96c03aecedfcd047', '2017 Hyundai Sonata', 'm3ika3D', 'Free Standard', 4, '이전 세대(LF)'],
   '그랜저': ['9ca88cfa74934a2788e498f9c4928a68', '2016 Hyundai Azera', 'Nikola3D', 'Editorial', 0, '이전 세대(해외명 아제라), 보기 전용'],
@@ -1330,7 +1330,7 @@ const SF = {
   '스포티지': ['28a289fd4d494ad48c8830180a46a69f', '2022 Kia Sportage GT Line', 'ActsOfDoge', 'Free Standard', 0, '부분변경 전 디자인'],
   '쏘렌토': ['340ded1d34c149a095b3281a1232494a', '2022 Kia Sorento PHEV', 'twr422', 'CC BY', 32, '부분변경 전 디자인'],
   '카니발': ['ab0623b403b3471b844c518de9c3ee3b', 'Kia Carnival', 'geyges', 'Free Standard', 24, '연식 표기 없음'],
-  'EV3': ['5ce33177bdf34fcfaa0d01cd6ec3515c', 'Kia EV3', 'MattDoesBlender', 'CC BY', 30, ''],
+  'EV3': ['4f5993bbad2a4033bef2045582070f1e', 'Kia EV3 2024', 'roh3d', '보기 전용', 0, ''],
   'EV6': ['e14126e97cd14ad3a991fd32f5ec878b', '2022 Kia EV6 GT-Line', 'NazhDesign', 'CC BY', 16, '부분변경 전 디자인'],
   'EV9': ['788d679249a94a20981f40eb13a99c1c', '2024 Kia EV9 GT-Line + Interior', 'tonielpro520', 'CC BY', 47, ''],
   '타스만': ['3e4ca24b210b4cf7bc45ae797377564a', 'Kia Tasman (2025)', 'geyges', 'Free Standard', 0, ''],
@@ -1339,13 +1339,13 @@ const SF = {
   'G90': ['26e168629b4948a490be652981ae1c41', 'Genesis G90 2020', 'SQUIR3D', 'Editorial', 0, '이전 세대, 보기 전용'],
   'GV60': ['c58f79b18b864af2b3111ee8806d78c2', 'GV60 Matte', 'Kanvas_Studio', 'CC BY', 0, ''],
   'GV70': ['f5d4aa1e7af74d0a9ab7ae6ee0dad0cf', 'Genesis GV70 Sport 2020', 'SQUIR3D', 'Editorial', 0, '부분변경 전 디자인, 보기 전용'],
-  'GV80': ['3486b7b7a25541498032cd1281de37fe', 'Genesis GV80 2021', 'ovaiskhan.244', 'CC BY', 33, '부분변경 전 디자인'],
+  'GV80': ['2282b81ce9f74fc3901992df23ebce4e', 'Genesis GV80 2021', 'SQUIR3D', 'Editorial', 0, '부분변경 전 디자인, 보기 전용'],
   '티볼리': ['805ee9bb23fc4a869b3490e17ec06ec3', '2015 Ssangyong Tivoli', 'tonielpro520', 'CC BY', 61, '이전 디자인'],
   '액티언': ['426b79e7db554ea5bdc9fab3a782508d', 'KGM Actyon', 'teenlin3', 'CC BY', 0, 'AI로 생성된 모델이라 형태가 거침'],
   '토레스': ['64ec9054a55540f6bb8be76237e56eb7', 'SsangYong Torres 2023', 'niev', 'CC BY', 58, ''],
   '렉스턴': ['a424dad4bda7493ba440d51c651e0e83', '2011 Ssangyong Rexton', 'tonielpro520', 'CC BY', 18, '이전 세대(2011)'],
   '렉스턴 스포츠': ['7592a873e30542beb0b5bef4d22ac29d', 'SsangYong Musso 2020', 'teenlin3', 'CC BY', 0, '해외명 무쏘, AI로 생성된 모델'],
-  '아르카나': ['b28e3bd3a038423b9d1a5c27cc45087f', '2019 Renault Arkana', 'tonielpro520', 'CC BY', 13, '러시아형 아르카나라 국내 모델과 다른 차'],
+  '아르카나': ['0fae9a6e4adc4b33a7b337cd1e2b6826', 'Renault Arkana 2022', 'gotham_store', '보기 전용', 0, ''],
   '그랑 콜레오스': ['50664db9232c4456b4fc6315aa2349b1', 'Renault Koleos 2025', 'DE-piction', '보기 전용', 0, '게임용 단순 모델'],
   '트랙스 크로스오버': ['b8fe37143d574d199794429f60974bc0', 'Chevrolet Trax (2024)', 'geyges', 'Free Standard', 10, ''],
   '트레일블레이저': ['61bfc85b4f654020abf6000f54a3f81a', 'Chevrolet Trailblazer', 'Romich81', '보기 전용', 0, ''],
@@ -1358,14 +1358,11 @@ const SF = {
   'XC60': ['986e54be12664ff59d0748d003883ace', '2023 Volvo XC60', 'tonielpro520', 'CC BY', 48, ''],
   'ES': ['71e1a01dd61343cda07cb02fb55bbd9d', '2025 Lexus ES 300h', 'ddiaz-design', 'CC BY-NC-SA', 32, ''],
 };
-// 앞뒤 자동 판정이 반대로 나오는 모델(화면으로 확인해 지정)
-const SF_FLIP = new Set(['아반떼', '스타리아']);
-// 자동 측정이 불안정한 모델: 작성자 기본 시점으로만 보여 주고 카메라 프리셋은 끔
-const SF_NOCAM = new Set(['카니발', '아이오닉 9', '셀토스', 'G90', 'G80', 'GV70', 'GV80', '토레스', '타스만', '아이오닉 6', '트레일블레이저', '렉스턴 스포츠', '그랑 콜레오스']);
 
 // ---------- 세대별 모델 ----------
 // 세대별로 추가한 모델 정보 [이름, 작성자, 라이선스, 비고]
 const EXTRA = {
+  'ef05a2c8885a430dabe82954e1814953': ['Hyundai Inster 2025', 'roh3d', '보기 전용', '해외명 인스터'],
   '253b4ffad4374a5dba4ea903290a3792': ['Hyundai Palisade', 'flightmaster177', 'CC BY-NC-SA', '실차를 사진으로 스캔한 모델이라 아래쪽이 거침'],
   '3fa9a81188344d53b7e2bb893082a3d7': ['Hyundai Sonata 2024', 'niev', 'CC BY', '도장 없이 회색으로 보임'],
   'd76ad62a69dd4dbd9140688d3a95bd2b': ['Hyundai Sonata US N-Line 2020', 'SQUIR3D', 'Editorial', '보기 전용'],
@@ -1373,9 +1370,9 @@ const EXTRA = {
   'da9653173c984ad3b8b60b01f1abf13b': ['2014 Hyundai Elantra SE', 'SanjithArivoli', 'CC BY', '해외명 엘란트라'],
   'aec7856bb47c464cbff60986c158b56d': ['Hyundai Kona N-Line 2021', 'SQUIR3D', 'Editorial', '보기 전용'],
   '083239aa52264c4bb04f4a207ffac86d': ['Hyundai Tucson N-Line 2019', 'SQUIR3D', 'Editorial', '보기 전용'],
-  '72b04d8695464c159564bf11d152a38a': ['Hyundai ix35 Tucson 2011', 'niev', 'CC BY', ''],
+  '9645a8aa8e5a4c2b8d861f1387aa114e': ['2009 Hyundai ix35', 'tonielpro520', 'CC BY', ''],
   'bd113899fac446d4a4f401c459ebbb94': ['Hyundai SantaFe 2019', 'SQUIR3D', 'Editorial', '보기 전용'],
-  '0cd483437f464f00b0d892d4cf31e479': ['Hyundai Starex 2018', 'beastblox124', 'CC BY', '도장 없이 흰색으로 보임'],
+  'd91db0019f2e489aa96bbd43fe383127': ['Hyundai Grand Starex', 'roh3d', '보기 전용', ''],
   '9786de51f22741f38e7bdc5a0e19bc25': ['2012 Kia Picanto', 'tonielpro520', 'CC BY', '해외명 피칸토'],
   '1b3088c59bd948e5b2299186f4cc04c9': ['Kia Optima 2019', 'SQUIR3D', 'Editorial', '해외명 옵티마, 보기 전용'],
   'd8b61b99a62944dd8b1974efb83e3d68': ['2011 Kia Optima', 'ActsOfDoge', 'Free Standard', '해외명 옵티마, 단순 모델'],
@@ -1388,7 +1385,7 @@ const EXTRA = {
   '1215afceaf8d47dd97d827c0a63c8f6b': ['Ssang Yong Rexton 2018', 'teenlin3', 'CC BY', 'AI로 생성된 모델'],
   '76e12f46be1743c591ac01544fb97399': ['Chevrolet Trax 2021', 'ItsDiyor', 'CC BY', ''],
   'ee328c2302494193a05cb4949b17ae55': ['2024 BMW G60', 'SLGA', '보기 전용', ''],
-  '9eac54389f0541aba2dfd9c30d1cd5b7': ['BMW 5-Series F10 2010-2017', 'Merc_TV', 'CC BY', ''],
+  '38efd63f3081450a8737e5c2dd9838fd': ['2012 BMW M5 (F10)', 'outpiston', 'CC BY-NC-SA', '고성능 M5 모델'],
   'a2e7d663902e4be7bd170fdb9f333ad8': ['2015 BMW X5', 'ddiaz-design', 'CC BY-NC-SA', ''],
   '471ae365d79c488399ec04ca2c5bc51b': ['2024 Mercedes-Benz E-Class AMG Line', 'NazhDesign', '보기 전용', ''],
   'e86ac95cbfa1448b8246950450757a0d': ['2009 Mercedes E-Class W212', 'Res1n', 'CC BY', ''],
@@ -1408,24 +1405,21 @@ const FIX_NOTE = {
   '950d36030fe1468aa9033d5edfc9550c': '', '6bd2ab6e23a545858d5c98c995528067': '', 'a424dad4bda7493ba440d51c651e0e83': '',
 };
 Object.entries(FIX_NOTE).forEach(([u, n]) => { if (MODEL[u]) MODEL[u][3] = n; });
-// 47개 차종 점검에서 자동 방향 측정까지 확인한 모델만 카메라 프리셋 사용
-const CALIB_OK = new Set(Object.entries(SF).filter(([n, m]) => m && !SF_NOCAM.has(n)).map(([, m]) => m[0]));
-const FLIP_UID = new Set([...SF_FLIP].map(n => SF[n][0]));
 const S_ = n => SF[n] ? SF[n][0] : null;
-// 세대: [세대 이름, 국내 판매 기간, 모델 uid | null]. 첫 줄이 현행(신차), 나머지는 단종(중고차)
+// 세대: [세대 이름, 국내 판매 기간, 모델 uid | null]. 첫 줄이 현행(신차), 나머지는 단종(중고차). 넷째 값이 true면 함께 판매 중인 신차
 const GENS = {
-  '캐스퍼': [['AX1', '2021~', S_('캐스퍼')]],
+  '캐스퍼': [['AX1', '2021~', S_('캐스퍼')], ['일렉트릭 (AX1 EV)', '2024~', 'ef05a2c8885a430dabe82954e1814953', true]],
   '아반떼': [['CN7', '2020~', S_('아반떼')], ['AD', '2015~2020', '5de0724147a7495990cdab4f9e0f6e75'], ['MD', '2010~2015', 'da9653173c984ad3b8b60b01f1abf13b']],
   '쏘나타': [['DN8 부분변경 (디 엣지)', '2023~', '3fa9a81188344d53b7e2bb893082a3d7'], ['DN8', '2019~2023', 'd76ad62a69dd4dbd9140688d3a95bd2b'], ['LF', '2014~2019', S_('쏘나타')], ['YF', '2009~2014', null]],
   '그랜저': [['GN7', '2022~', null], ['IG', '2016~2022', null], ['HG', '2011~2016', S_('그랜저')]],
   '코나': [['SX2', '2023~', S_('코나')], ['OS', '2017~2023', 'aec7856bb47c464cbff60986c158b56d']],
-  '투싼': [['NX4', '2020~', S_('투싼')], ['TL', '2015~2020', '083239aa52264c4bb04f4a207ffac86d'], ['LM (ix35)', '2009~2015', '72b04d8695464c159564bf11d152a38a']],
+  '투싼': [['NX4', '2020~', S_('투싼')], ['TL', '2015~2020', '083239aa52264c4bb04f4a207ffac86d'], ['LM (ix35)', '2009~2015', '9645a8aa8e5a4c2b8d861f1387aa114e']],
   '싼타페': [['MX5', '2023~', S_('싼타페')], ['TM', '2018~2023', 'bd113899fac446d4a4f401c459ebbb94'], ['DM', '2012~2018', null]],
   '팰리세이드': [['LX3', '2025~', S_('팰리세이드')], ['LX2', '2018~2025', '253b4ffad4374a5dba4ea903290a3792']],
   '아이오닉 5': [['NE', '2021~', S_('아이오닉 5')]],
   '아이오닉 6': [['CE', '2022~', S_('아이오닉 6')]],
   '아이오닉 9': [['ME', '2025~', S_('아이오닉 9')]],
-  '스타리아': [['US4', '2021~', S_('스타리아')], ['그랜드 스타렉스', '2007~2021', '0cd483437f464f00b0d892d4cf31e479']],
+  '스타리아': [['US4', '2021~', S_('스타리아')], ['그랜드 스타렉스', '2007~2021', 'd91db0019f2e489aa96bbd43fe383127']],
   '모닝': [['JA', '2017~', S_('모닝')], ['TA', '2011~2017', '9786de51f22741f38e7bdc5a0e19bc25']],
   '레이': [['TAM', '2011~', S_('레이')]],
   'K5': [['DL3', '2019~', S_('K5')], ['JF', '2015~2019', '1b3088c59bd948e5b2299186f4cc04c9'], ['TF', '2010~2015', 'd8b61b99a62944dd8b1974efb83e3d68']],
@@ -1453,7 +1447,7 @@ const GENS = {
   '그랑 콜레오스': [['1세대', '2024~', S_('그랑 콜레오스')]],
   '트랙스 크로스오버': [['2세대 (크로스오버)', '2023~', S_('트랙스 크로스오버')], ['트랙스 (1세대)', '2013~2022', '76e12f46be1743c591ac01544fb97399']],
   '트레일블레이저': [['1세대', '2020~', S_('트레일블레이저')]],
-  '5시리즈': [['G60', '2023~', 'ee328c2302494193a05cb4949b17ae55'], ['G30', '2017~2023', S_('5시리즈')], ['F10', '2010~2017', '9eac54389f0541aba2dfd9c30d1cd5b7']],
+  '5시리즈': [['G60', '2023~', 'ee328c2302494193a05cb4949b17ae55'], ['G30', '2017~2023', S_('5시리즈')], ['F10', '2010~2017', '38efd63f3081450a8737e5c2dd9838fd']],
   'X5': [['G05', '2018~', S_('X5')], ['F15', '2013~2018', 'a2e7d663902e4be7bd170fdb9f333ad8']],
   'E-클래스': [['W214', '2023~', '471ae365d79c488399ec04ca2c5bc51b'], ['W213', '2016~2023', S_('E-클래스')], ['W212', '2009~2016', 'e86ac95cbfa1448b8246950450757a0d']],
   'GLC': [['X254', '2022~', '8f74d836e6c74d9883aadf9001bed546'], ['X253', '2015~2022', S_('GLC')]],
@@ -1465,8 +1459,8 @@ const GENS = {
 const gensOf = name => GENS[name] || [['현행', '', S_(name)]];
 // 고른 세대의 모델. 없으면 현행(신차) 모델로, 현행에도 없으면 가장 가까운 세대 모델로 대신 보여 줌
 function resolveGen(name, i) {
-  const g = gensOf(name), [code, years, uid] = g[i];
-  const out = { name, code, years, current: i === 0, uid, from: null };
+  const g = gensOf(name), [code, years, uid, onSale] = g[i];
+  const out = { name, code, years, current: i === 0 || !!onSale, first: i === 0, uid, from: null };
   if (!uid) {
     const order = g.map((x, j) => j).filter(j => g[j][2]).sort((a, b) => (a === 0 ? -1 : b === 0 ? 1 : Math.abs(a - i) - Math.abs(b - i)));
     if (order.length) { out.uid = g[order[0]][2]; out.from = g[order[0]][0]; }
@@ -1506,7 +1500,7 @@ function showMarket(brand, sel) {
     (sel.current
       ? '<span class="badge new">신차 판매 중</span>중고차로도 거래되는 현행 세대입니다.'
       : '<span class="badge used">단종</span>지금은 중고차로만 살 수 있는 이전 세대입니다.') +
-    (sel.current ? '' : '<br><span class="hint">위 제원은 현행 모델 기준입니다.</span>') +
+    (sel.first ? '' : `<br><span class="hint">위 제원은 ${gensOf(name)[0][0]} 기준입니다.</span>`) +
     '<div class="links">' +
     (sel.current ? `<a href="${q(name + ' 가격표')}" target="_blank" rel="noopener">신차 가격 보기</a>` : '') +
     `<a href="${q(name + ' ' + code + ' 중고차 시세')}" target="_blank" rel="noopener">중고차 시세 보기</a></div>`;
@@ -1533,6 +1527,7 @@ function setMode(m, note) {
 const PAINT_RX = /car ?_?paint|carpaint|paint|pintura|(^|[^a-z])body([^a-z]|$)|body_?col|bodycolor|exterior_?colou?r|ext_?colou?r|clear ?coat|(^|_)exterior$|shell/i;
 // 이름 규칙으로 못 찾는 모델의 차체 재질 (모델 uid → 재질 이름)
 const PAINT_OVERRIDE = {
+  '6b632c4732d34024acaa1dbd6f8364a7': ['Material'],                                       // 캐스퍼
   '850061b870fd409a9cac87860708245c': ['material-DDP4J'],                                 // 팰리세이드 LX3
   '28a289fd4d494ad48c8830180a46a69f': ['mat_0002_color.002'],                             // 스포티지 NQ5
   '950d36030fe1468aa9033d5edfc9550c': ['M_2020_Mercedes_Benz_GLC300_RedMain1'],          // GLC X253
@@ -1546,7 +1541,8 @@ async function setupPaint(api, token) {
   if (token !== sfToken || !sf) return;
   const ov = PAINT_OVERRIDE[sf.uid];
   sf.mats = mats;
-  setPaint(mats.filter(m => ov ? ov.includes(m.name) : PAINT_RX.test(m.name) && !PAINT_NOT.test(m.name)));
+  sf.onePiece = mats.length === 1;   // 유리·바퀴까지 한 장의 그림으로 입힌 모델: 색을 바꾸면 차 전체가 단색이 됨
+  setPaint(mats.filter(m => ov ? ov.includes(m.name) : !sf.onePiece && PAINT_RX.test(m.name) && !PAINT_NOT.test(m.name)));
   // 이름으로 못 찾는 모델은 사용자가 차체를 클릭해 재질을 지정
   api.addEventListener('click', info => onModelPick(info), { pick: 'slow' });
   updateSwatches();
@@ -1565,7 +1561,7 @@ function onModelPick(info) {
   updateSwatches(`'${m.name}' 부위를 차체로 지정했습니다. 다른 부위가 바뀌었다면 '차체 부위 직접 지정'으로 다시 고르세요.`);
 }
 function paintSF(hex) {
-  if (!sf || !sf.paint) return false;
+  if (!sf || !sf.paint || sf.onePiece) return false;
   if (!sf.paint.length) {                       // 아직 차체를 모르면 색을 기억해 두고 클릭을 기다림
     if (hex === null) { sf.pickMode = false; updateSwatches(); return true; }
     sf.pendingColor = hex; sf.pickMode = true;
@@ -1593,6 +1589,7 @@ function updateSwatches(msgOverride) {
   if (mode === 'glb') { ok = false; msg = '불러온 GLB 모델은 색상 변경을 지원하지 않습니다.'; }
   else if (mode === 'real') {
     if (!sf || !sf.paint) { ok = false; msg = '실제 모델의 차체 재질을 확인하는 중…'; }
+    else if (sf.onePiece) { ok = false; msg = '이 모델은 차체와 유리, 바퀴가 한 장의 그림으로 되어 있어 색을 바꿀 수 없습니다.'; }
     else {
       pick.hidden = false;
       msg = sf.paint.length
@@ -1699,14 +1696,15 @@ function analyze(hits, U, e1, e2) {
     U, L, W: c1 - c0, n: hits.length, top: Math.max(...hits.map(H)), upright, rc, score,
   };
 }
-// 뒤집혀 올라온 모델을 바로 세움: 장면 최상위 변환 노드에 수평축(axis) 기준 180° 회전을 곱함
-async function flipUpright(api, axis) {
+// 뒤집혀 올라온 모델을 바로 세움: 수평축(axis) 기준 180° 회전
+const flipUpright = (api, axis) => rotateModel(api, [0, 1, 2].map(i => [0, 1, 2].map(j => 2 * axis[i] * axis[j] - (i === j ? 1 : 0))));
+// 장면 최상위 변환 노드에 회전 행렬 R(3×3)을 곱함
+async function rotateModel(api, R) {
   const graph = await sfCall(api, 'getSceneGraph');
   const queue = [graph]; let node = null;
   while (queue.length) { const n = queue.shift(); if (n.type === 'MatrixTransform') { node = n; break; } (n.children || []).forEach(c => queue.push(c)); }
   if (!node) return false;
   const M = (await sfCall(api, 'getMatrix', node.instanceID)).local.slice();
-  const R = [0, 1, 2].map(i => [0, 1, 2].map(j => 2 * axis[i] * axis[j] - (i === j ? 1 : 0)));
   const out = M.slice();
   for (let col = 0; col < 4; col++) for (let row = 0; row < 3; row++)
     out[col * 4 + row] = R[row][0] * M[col * 4] + R[row][1] * M[col * 4 + 1] + R[row][2] * M[col * 4 + 2];
@@ -1758,6 +1756,93 @@ async function calibrate(api) {
   } catch (e) { console.warn('side pass', e); }
   return r;
 }
+// 미리 정밀하게 재 둔 방향·크기. 화면으로 그때그때 재는 방식은 바닥판·열린 문·모델 자세에 흔들려서 값을 고정함
+// uid 앞 8자리 → [앞 방향, 위 방향, 앞뒤 중심, 좌우 중심, 전장, 바닥, 꼭대기, 세워야 하는지(-y가 위인 모델)]  (방향은 '+x' 같은 좌표축 또는 벡터)
+const CALIB = {
+  'ab0623b4': ['-x', '+z', -1.6073, -0.00155, 5.1711, 0.0092242, 1.71],          // 카니발
+  '480da323': ['-x', '+z', 0.000885, -0.001235, 5.0728, 0.019197, 1.6752],       // 아이오닉 9
+  '8a586204': ['-x', '+z', -0.017065, 0.00212, 4.3702, 0.053078, 1.6618],        // 셀토스
+  '26e16862': ['-y', '+z', -0.681, 0.3624, 205.63, -78.026, -23.68],             // G90
+  'e9abf10c': ['-y', '+z', -0.0447, 1.6397, 4.9943, 0.038427, 1.4932],           // G80
+  'f5d4aa1e': ['-x', '+z', -1.97, -15.844, 4635.0, -1603.9, -32.745],            // GV70
+  '64ec9054': ['-y', '+z', -0.04304, -0.0025725, 4.4266, 0.010449, 1.7069, true],      // 토레스
+  '3e4ca24b': ['-x', '+z', -0.33838, -0.00458, 5.4137, 0.073138, 1.9049],        // 타스만
+  '84b503d8': ['-y', '+z', -270.35, 118.0, 538.61, 0.013675, 157.38],            // 아이오닉 6
+  '61bfc85b': ['-x', '+z', -0.017165, 0.009082, 4.3463, 0.031195, 1.6492],       // 트레일블레이저
+  '7592a873': ['-y', '+z', -0.0022615, 0.0011615, 1.1584, 0.0071608, 0.43987],   // 렉스턴 스포츠
+  '50664db9': ['-x', '+z', -0.10685, -0.02004, 4.7597, 0.14474, 1.7414],         // 그랑 콜레오스
+  '253b4ffa': ['+x', '+z', -0.02038, -0.003475, 5.0524, 0.051728, 1.71],         // Hyundai Palisade
+  '3fa9a811': ['-x', '+z', 1798.8, -1841.5, 4914.7, 76.033, 1361.7],             // Hyundai Sonata 2024
+  'd76ad62a': ['+y', '+z', 0.9155, -0.6135, 493.97, -138.14, -3.8801],           // Hyundai Sonata US N-Line 2020
+  '5de07241': ['-y', '+z', -1.6075, -0.47715, 181.18, -76.689, -24.855],         // Hyundai Elantra 2019
+  'da965317': ['-y', '+z', -4.558, 3.87, 990.01, 1.2031, 287.38],                // 2014 Hyundai Elantra SE
+  'aec7856b': ['-x', '+z', 4.075, 9.9025, 4168.9, -1545.5, -30.051],             // Hyundai Kona N-Line 2021
+  '083239aa': ['-y', '+z', -0.55905, -0.08025, 176.01, -78.906, -17.766],        // Hyundai Tucson N-Line 2019
+  'bd113899': ['-y', '+z', -0.7445, -0.0385, 475.49, -79.84, 84.683],            // Hyundai SantaFe 2019
+  '9786de51': ['-y', '+z', -0.005385, -0.000611, 3.5735, 0.01148, 1.4664],       // 2012 Kia Picanto
+  '1b3088c5': ['-y', '+z', 3.2305, -0.4534, 483.38, -79.382, 61.574],            // Kia Optima 2019
+  'd8b61b99': ['+y', '+z', -0.001665, -0.00385, 4.8358, 0.054531, 1.4174],       // 2011 Kia Optima
+  '32366d07': ['+y', '+z', -15.85, -2.385, 4865.0, -1407.8, -45.54],             // Kia Cadenza 2020
+  '70128819': ['-x', '+z', 0.772, -5.0823, 446.35, -163.38, -5.8293],            // Kia Sportage 2019
+  'f15205a4': ['-y', '+z', -79.989, 48.303, 176.2, 0.76341, 62.137],             // Kia Sportage (SL 2011-2014)
+  'f27d7066': ['-y', '+z', 0.5725, 4.8679, 480.3, -77.129, 87.611],              // Kia Sorento 2019
+  'b3198efa': ['-y', '+z', -1.557, -0.1905, 519.94, -80.006, 93.547],            // Kia Sedona 2019
+  '855c4643': ['+y', '+z', 0.5717, -0.01301, 21.795, 1.0124, 8.4673],            // Kia Carnival 2011
+  '1215afce': ['-y', '+z', -0.014115, 0.00166, 1.1626, 0.0019563, 0.47657],      // Ssang Yong Rexton 2018
+  '76e12f46': ['-y', '+z', -0.00134, -0.00225, 4.2355, 0.00641, 1.6559],         // Chevrolet Trax 2021
+  'ee328c23': ['-y', '+z', -0.18571, -0.000745, 5.043, 0.010057, 1.4672],        // 2024 BMW G60
+  'a2e7d663': ['-y', '+z', -0.00051335, 0.00025035, 0.049245, -0.00090859, 0.015839], // 2015 BMW X5
+  '471ae365': ['-x', '+z', -0.0, -0.002385, 5.0181, 0.020687, 1.3454],           // 2024 Mercedes-Benz E-Class AMG Line
+  'e86ac95c': ['+x', '+z', -2.165, 7.3555, 4857.3, -706.27, 684.04],             // 2009 Mercedes E-Class W212
+  '8f74d836': ['-x', '+z', -3.4459, 0.030571, 4.7034, 0.49917, 2.0815],          // 2023 Mercedes-Benz GLC
+  '61ddcbdb': ['-y', '+z', -0.0183, 0.033716, 4.7174, 0.049064, 1.3325],         // 2024 Tesla Model 3 + Interior
+  'e0f703b8': ['-x', '+z', 0.1259, -0.58395, 187.12, -62.332, -4.62],            // Tesla Model Y 2021
+  '9645a8aa': ['-y', '+z', -2.2128, 0.91545, 4.4237, 0.006789, 1.6598],          // 투싼 ix35
+  '38efd63f': ['-y', '+z', -0.13625, -0.0052385, 4.8934, -0.15243, 1.2646],      // 5시리즈 F10
+  'd91db001': ['-y', '+z', -647.02, 460.33, 5143.6, 20.576, 1877.3],             // 그랜드 스타렉스
+  '6b632c47': ['-x', '+z', -0.92977, 0.004505, 4.3422, -0.87364, 0.94339],       // 캐스퍼
+  '0fae9a6e': ['-x', '+z', 1.2371, -0.002505, 30.421, 0.22977, 10.399],          // 아르카나
+  '2282b81c': ['-y', '+z', -0.9005, 0.0815, 491.2, -169.6, -0.86497],            // GV80
+  'ef05a2c8': ['-x', '+z', 72.945, -0.8095, 3836.4, 80.905, 1594.4],             // 캐스퍼 일렉트릭
+  '4f5993bb': ['-x', '+z', 1513.4, -1797.9, 4307.7, 73.926, 1567.5],             // EV3
+  '19ea8faf': ['+y', '+z', -0.11964, -0.00419, 5.0977, 0.010882, 1.7176],        // 아반떼
+  '1fbb3fb2': ['-y', '+z', -1.6346, -0.002626, 3.2644, 0.020307, 0.9534],        // 쏘나타
+  '9ca88cfa': ['-y', '+z', 39.417, -0.9465, 929.45, -31.881, 240.23],            // 그랜저
+  '897f9ee7': ['-y', '+z', 0.00116, -0.00324, 4.3556, 0.0027436, 1.6062],        // 코나
+  '48b4df14': ['-y', '+z', 4.325e-05, -0.00023209, 0.046288, 0.00060038, 0.016784], // 투싼
+  'a1ee29b8': ['-y', '+z', -0.13448, 0.04561, 4.8242, 0.021184, 1.7546],         // 싼타페
+  '850061b8': ['+y', '+z', 0.12028, -0.00346, 5.0726, 0.034079, 1.813],          // 팰리세이드
+  '8d16325e': ['-y', '+z', -5.32e-05, -5.001e-05, 0.047101, 9.4156e-05, 0.014596], // 아이오닉 5
+  'aa616c47': ['-y', '+z', -511.62, 224.29, 1019.5, 2.7834, 411.81],             // 스타리아
+  '8727b818': ['-y', '+z', -0.14702, -0.001684, 3.5947, 0.018602, 1.443],        // 모닝
+  '7287b8a9': ['-y', '+z', -1.9018, 0.012743, 3.5865, 0.022161, 1.8586],         // 레이
+  '1fa025db': ['+y', '+z', -0.022475, -0.014464, 4.9238, -0.40376, 0.97972],     // K5
+  '197abad9': ['-y', '+z', -2.544, 1.0728, 5.0695, 0.028641, 1.402],             // K8
+  '28a289fd': ['+y', '+z', 0.1582, -0.002494, 4.4904, 0.04956, 1.5832],          // 스포티지
+  '340ded1d': ['+y', '+z', -0.043545, -0.0003, 5.2047, -0.059817, 1.7094],       // 쏘렌토
+  'e14126e9': ['-y', '+z', -0.095666, 0.041698, 0.19133, 0.0015585, 0.064383],   // EV6
+  '788d6792': ['-y', '+z', -0.013765, -0.01962, 5.0349, 0.063165, 1.7475],       // EV9
+  '509a7278': ['-y', '+z', -0.22164, -0.056695, 12.015, -0.6722, 2.6682],        // G70
+  'c58f79b1': ['-y', '+z', -1.325, 0.01695, 4.5197, 0.008596, 1.5019],           // GV60
+  '805ee9bb': ['-y', '+z', 0.12247, -0.45699, 4.153, -0.020794, 1.51],           // 티볼리
+  '426b79e7': ['-y', '+z', -0.006082, -0.0027665, 1.1684, 0.010406, 0.44254],    // 액티언
+  'a424dad4': ['+y', '+z', -2.8126, -1.2238, 5.625, 0.087843, 2.1279],           // 렉스턴
+  'b8fe3714': ['-y', '+z', -0.002045, 0.017476, 4.4691, 0.03318, 1.6331],        // 트랙스 크로스오버
+  'c2910a4e': [[0.6053, -0.7960, 0], '+z', -18.52, 26.58, 20.04, 0.05, 5.95],// 5시리즈
+  'b453ba44': ['-y', '+z', 2.93e-05, -0.0001085, 0.049218, 0.00063082, 0.017435], // X5
+  'f61d8efb': ['+y', '+z', 0.76597, -5.1009, 19.65, 9.9148, 15.181],             // E-클래스
+  '950d3603': ['-y', '+z', -458.94, 203.97, 917.38, 5.5928, 314.39],             // GLC
+  '6bd2ab6e': ['+y', '+z', 0.007545, 0.00188, 5.2477, -0.73835, 0.78893],        // 모델 3
+  '619601e7': ['-y', '+z', 1.7636, -1.1742, 4.7627, 0.031593, 1.524],            // 모델 Y
+  '986e54be': ['-y', '+z', -0.007865, -0.018391, 4.6518, 0.06133, 1.6499],       // XC60
+  '71e1a01d': ['-y', '+z', 2.48e-05, -0.0023622, 0.04975, 0.0010457, 0.014991],  // ES
+};
+function fixedCalib(k, cam0) {
+  const ax = t => AX['xyz'.indexOf(t[1])].map(v => (t[0] === '-' ? -v : v));
+  const slant = Array.isArray(k[0]);   // 장면에 비스듬히 놓인 모델은 방향을 벡터로 적음
+  const F = slant ? k[0] : ax(k[0]), U = ax(k[1]), side = slant ? cross(U, F) : AX.find(v => !dot(v, F) && !dot(v, U));
+  return { c: add(F.map(v => v * k[2]), side, k[3]), F, U, L: k[4], ground: k[5], top: k[6], cam0 };
+}
 // 단순 모델 좌표(x 앞, y 위, z 오른쪽, 미터) → Sketchfab 좌표
 function toWorld(v) {
   const C = sf.calib, s = C.L / S.L, R = cross(C.F, C.U), ground = C.ground ?? (C.top - S.H * s);
@@ -1785,11 +1870,16 @@ function startReal(sel) {
   creditEl.href = `https://sketchfab.com/3d-models/${uid}`;
   // Sketchfab 서버가 응답하지 않으면 계속 기다리지 않고 단순 모델로 바꿔 보여 줌
   let answered = false;
+  // 텍스처가 큰 모델은 정상이어도 25초쯤 걸리므로 먼저 안내만 하고, 50초가 지나면 바꿈
+  setTimeout(() => {
+    if (answered || token !== sfToken || mode !== 'real') return;
+    sfStatus.textContent = '용량이 큰 모델이라 시간이 걸립니다. 조금만 더 기다려 주세요…';
+  }, 12000);
   setTimeout(() => {
     if (answered || token !== sfToken || mode !== 'real') return;
     stopSF(); setMode('proc', "Sketchfab 서버가 응답하지 않아 단순 모델로 보여 줍니다. 잠시 뒤 '실제 모델'을 누르면 다시 시도합니다.");
     flyTo(cameraPose('overall', 'full', 'eye-level'), 900);
-  }, 20000);
+  }, 50000);
   new window.Sketchfab(sfFrame).init(uid, {
     autostart: 1, camera: 0, preload: 1,
     ui_infos: 0, ui_controls: 0, ui_stop: 0, ui_hint: 0, ui_help: 0, ui_settings: 0, ui_vr: 0, ui_ar: 0,
@@ -1809,27 +1899,22 @@ function startReal(sel) {
         // 환경 그림자(shadowEnabled)는 끄지 말 것: 햇빛까지 사라져 차가 7~21% 어두워짐
         // 작성자가 걸어 둔 카메라 제한(좌우 회전 범위·최소 거리)을 풀어 360도 돌려 볼 수 있게 함
         try { await sfCall(api, 'setEnableCameraConstraints', false, {}); } catch {}
-        if (!CALIB_OK.has(uid)) {
-          // 작성자 시점이 너무 가까우면 돌릴 때 차 안으로 들어가므로 모델 전체가 보이도록 다시 맞춤
-          try { await sfCall(api, 'recenterCamera'); } catch {}
-          await wait(1200);
-          try { await sfCall(api, 'setEnableCameraConstraints', false, {}); } catch {}
-          sfStatus.classList.remove('show');
-          setMode('real', subNote + '이 모델은 작성자가 정한 기본 시점으로 보여 줍니다. 카메라 프리셋은 지원하지 않으며 마우스로 360도 돌려 볼 수 있습니다.');
-          return;
-        }
-        sfStatus.textContent = '차량 방향 측정 중…';
+        const fixed = CALIB[uid.slice(0, 8)];
+        if (!fixed) sfStatus.textContent = '차량 방향 측정 중…';
         // 작성자가 걸어 둔 카메라 제한(최소 거리·각도)이 있으면 측정과 프리셋이 막히므로 해제
         try { await sfCall(api, 'setEnableCameraConstraints', false, {}); } catch {}
-        try { sf.calib = await calibrate(api); } catch (e) { console.warn('calibrate failed', e); }
-        if (sf.calib && FLIP_UID.has(uid)) sf.calib.F = neg(sf.calib.F);   // 자동 판정이 틀리는 모델 보정
+        if (fixed) {
+          const cam0 = await sfCall(api, 'getCameraLookAt').catch(() => null);
+          sf.calib = fixedCalib(fixed, cam0);
+          if (fixed[7]) await rotateModel(api, [[1, 0, 0], [0, 0, 1], [0, -1, 0]]).catch(() => {});   // -y가 위인 모델을 z가 위로 세움
+        } else try { sf.calib = await calibrate(api); } catch (e) { console.warn('calibrate failed', e); }
         try { await sfCall(api, 'setFov', camera.fov); } catch {}
         try { await sfCall(api, 'setEnableCameraConstraints', false, {}); } catch {}
         await wait(200);
         if (token !== sfToken) return;
         sfStatus.classList.remove('show');
         setMode('real', subNote + (sf.calib
-          ? "카메라 프리셋은 모델의 방향을 자동으로 측정해 맞춥니다. 앞뒤가 반대면 '방향 뒤집기'를 누르세요."
+          ? "카메라 프리셋 버튼으로 앞·옆·뒤를 바로 보거나, 마우스로 360도 돌려 볼 수 있습니다."
           : '이 모델은 방향 측정에 실패해 카메라 프리셋이 동작하지 않습니다. 마우스로 돌려 보세요.'));
         if (sf.calib) {
           // 큰 모델은 텍스처를 마저 불러오면서 카메라를 처음 위치로 되돌리는 경우가 있어, 사용자가 움직이지 않았으면 한 번 더 이동
@@ -2197,13 +2282,14 @@ function addCabin() {
   const { T } = S, V = (x, y, z) => new THREE.Vector3(x, y, z), low = S.T.clear + 0.16, back = T.cab ? T.cab + 0.02 : T.cp ? Math.max(0.06, T.D + 0.01) : T.D + 0.02;
   const put = (geo, mat, c, ko, order, rot) => { const m = new THREE.Mesh(geo, mat); bOwn.push(geo); m.position.copy(c); if (rot) m.rotation.set(...rot); addItem(m, c.clone(), 'cabin', ko, order); return m; };
   const tube = (pts, r, ko, order) => {
-    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.max(8, pts.length * 3), r, 8), m = new THREE.Mesh(g, FRAME_MAT); bOwn.push(g);
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.max(8, Math.min(90, pts.length * 3)), r, 8), m = new THREE.Mesh(g, FRAME_MAT); bOwn.push(g);
     g.computeBoundingBox(); addItem(m, g.boundingBox.getCenter(new THREE.Vector3()), 'cabin', ko, order);
   };
   const edge = (u, y, sg) => V(S.xOf(u), y, sg * Math.max(0.1, Math.min(S.zEdge(u, y), S.zEdge(u, y + 0.03)) - 0.05));
   for (const sg of [1, -1]) {
     const sd = sg > 0 ? ' (오른쪽)' : ' (왼쪽)', rail = [];
-    for (let i = 0; i <= 18; i++) { const u = T.A - 0.01 + (back - T.A + 0.01) * i / 18; rail.push(edge(u, S.yt(u) - 0.09, sg)); }
+    // 간격이 넓으면 경사가 급한 앞유리 구간에서 곡선이 차체 밖으로 가로질러 나감 (스타리아·레이)
+    for (let i = 0; i <= 60; i++) { const u = T.A - 0.01 + (back - T.A + 0.01) * i / 60; rail.push(edge(u, Math.min(S.yt(u - 0.01), S.yt(u), S.yt(u + 0.01)) - 0.09, sg)); }
     tube(rail, 0.026, '지붕 옆 뼈대' + sd, 0.2);
     for (const [u, n] of [[T.A - 0.02, '앞 기둥(A필러)'], [T.bp, '가운데 기둥(B필러)'], [Math.max(back, T.cp ?? T.C), '뒤 기둥(C필러)']]) {
       const pts = [], y0 = Math.max(S.yb(u) + 0.08, low), y1 = S.yt(u) - 0.09;
@@ -2216,7 +2302,8 @@ function addCabin() {
     tube([V(S.xOf(u), y, -z), V(S.xOf(u), y + 0.03, 0), V(S.xOf(u), y, z)], 0.018, '지붕 가로대', 0.35);
   }
   const xD = S.xOf(T.A) - 0.12, yB = S.belt(T.A), wD = (Math.min(S.zEdge(T.A - 0.05, yB - 0.06), S.zEdge(T.A, yB - 0.25)) - 0.07) * 2;
-  put(new RoundedBoxGeometry(0.03, yB - low - 0.12, wD, 2, 0.01), FRAME_MAT, V(xD + 0.2, (yB + low) / 2 - 0.04, 0), '방화벽', 0.1);
+  const fwT = Math.min(yB - 0.1, S.yt(S.uOf(xD + 0.22)) - 0.03), fwB = low + 0.02;   // 짧은 보닛에서는 보닛선 아래로 낮춤
+  put(new RoundedBoxGeometry(0.03, fwT - fwB, wD, 2, 0.01), FRAME_MAT, V(xD + 0.2, (fwT + fwB) / 2, 0), '방화벽', 0.1);
   put(new RoundedBoxGeometry(0.34, 0.24, wD, 4, 0.08), DASH_MAT, V(xD - 0.02, yB - 0.17, 0), '대시보드', 0.45);
   put(new RoundedBoxGeometry(0.02, 0.13, 0.62, 2, 0.008), SCREEN_MAT, V(xD - 0.19, yB - 0.05, -0.18), '계기판과 화면', 0.9, [0, 0, -0.15]);
   put(new RoundedBoxGeometry(0.85, 0.2, 0.2, 3, 0.05), DASH_MAT, V(xD - 0.62, low + 0.2, 0), '센터 콘솔', 0.5);
