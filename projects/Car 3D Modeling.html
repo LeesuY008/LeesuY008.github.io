@@ -162,11 +162,12 @@
       <h2>조립 과정</h2>
       <button class="primary" id="useBuild">조립 과정 보기</button>
       <div id="buildPanel" hidden>
+        <p class="hint" id="bSpec"></p>
         <div class="chips" id="bStages"></div>
         <div class="row"><button id="bCam">자동 카메라</button><button id="bFast">2배 빠르게</button></div>
         <p class="hint">단계를 누르면 그 부분부터 봅니다. 화면을 끌면 직접 돌려 볼 수 있고, 부품을 누르면 멈추고 이름이 나옵니다.</p>
       </div>
-      <p class="hint">바퀴부터 하부, 바닥, 실내, 골격 순서로 쌓고 마지막에 실제 모델의 차체를 얹어 완성합니다.</p>
+      <p class="hint">바퀴부터 하부, 엔진(전기차는 배터리와 모터), 바닥, 실내, 골격을 쌓고 마지막에 실제 모델의 차체를 얹습니다. 구조와 순서는 차종마다 다릅니다.</p>
     </section>
 
     <section>
@@ -249,6 +250,8 @@
 </div>
 
 <script src="https://static.sketchfab.com/api/sketchfab-viewer-1.12.1.js"></script>
+<script src="car-underbody/specs.js"></script>
+<script src="car-underbody/detail.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -262,6 +265,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // =====================================================================
 // 차종 데이터 (치수 mm, 공개 제원 근사값)
@@ -2009,40 +2013,41 @@ stage.addEventListener('drop', e => { e.preventDefault(); stage.classList.remove
 // 제조사 도면이 아니라 구동 방식과 뒤 서스펜션별 대표 구조
 // =====================================================================
 const PLATFORM = {
-  ff_beam: { title: '앞바퀴굴림 · 토션빔', desc: '엔진을 가로로 놓고 앞바퀴를 굴립니다. 뒤는 좌우 바퀴를 비틀림 빔으로 잇습니다.' },
-  ff_multi: { title: '앞바퀴굴림 · 멀티링크', desc: '엔진을 가로로 놓고 앞바퀴를 굴립니다. 뒤는 여러 개의 링크로 좌우가 따로 움직입니다.' },
-  fr: { title: '뒷바퀴굴림 · 멀티링크', desc: '엔진을 세로로 놓고 추진축과 뒤 디퍼렌셜로 뒷바퀴를 굴립니다.' },
-  ev: { title: '전기차 · 바닥 배터리', desc: '앞뒤 바퀴 사이 바닥에 배터리 팩을 깔고 모터로 바퀴를 굴립니다.' },
-  ladder: { title: '사다리꼴 프레임', desc: '차체와 별도인 사다리꼴 프레임에 엔진과 서스펜션을 답니다. 뒤는 일체식 차축과 판스프링입니다.' },
+  ff_beam: ['앞바퀴굴림', '엔진을 가로로 놓고 앞바퀴를 굴립니다.'], ff_multi: ['앞바퀴굴림', '엔진을 가로로 놓고 앞바퀴를 굴립니다.'],
+  fr: ['뒷바퀴굴림', '엔진을 세로로 놓고 추진축과 뒤 디퍼렌셜로 뒷바퀴를 굴립니다.'],
+  ev: ['전기차', '앞뒤 바퀴 사이 바닥에 배터리 팩을 깔고 모터로 바퀴를 굴립니다.'],
+  ladder: ['사다리꼴 프레임 · 네바퀴굴림', '차체와 별도인 사다리꼴 프레임에 엔진과 서스펜션을 답니다.'],
 };
-const CHASSIS = {   // 차종 → [유형, 차이점]. 없는 차종은 전기차 ev, 나머지 ff_multi
-  '캐스퍼': ['ff_beam'], '모닝': ['ff_beam'], '레이': ['ff_beam'], '아르카나': ['ff_beam'], '트랙스 크로스오버': ['ff_beam'],
-  '아반떼': ['ff_beam', '일부 사양(N 라인 등)은 뒤가 멀티링크입니다.'],
-  '코나': ['ff_beam', '일부 사양은 뒤가 멀티링크입니다.'],
-  '셀토스': ['ff_beam', '네바퀴굴림은 뒤가 멀티링크입니다.'],
-  '티볼리': ['ff_beam', '네바퀴굴림은 뒤 서스펜션이 다를 수 있습니다.'],
-  '트레일블레이저': ['ff_beam', '일부 사양은 뒤에 보조 링크(Z링크)가 더해집니다.'],
-  'G70': ['fr'], 'G80': ['fr'], 'G90': ['fr'], 'GV70': ['fr'], 'GV80': ['fr'],
-  '5시리즈': ['fr'], 'X5': ['fr', '네바퀴굴림이라 실제로는 앞 추진축이 더 있습니다.'], 'E-클래스': ['fr'],
-  'GLC': ['fr', '네바퀴굴림이라 실제로는 앞 추진축이 더 있습니다.'],
-  'XC60': ['ff_multi', '네바퀴굴림 사양은 뒤 구동축이나 뒤 모터가 더 있습니다.'],
-  '타스만': ['ladder'],
-  '렉스턴 스포츠': ['ladder', '코일 스프링 5링크 사양도 있습니다.'],
-  '렉스턴': ['ladder', '실제 뒤 서스펜션은 판스프링이 아니라 코일 스프링 방식입니다.'],
+const REAR = { TB: ['토션빔', '뒤는 좌우 바퀴를 비틀림 빔으로 잇습니다.'], ML: ['멀티링크', '뒤는 여러 개의 링크로 좌우가 따로 움직입니다.'], '5L': ['일체식 차축 · 코일 스프링', '뒤는 한 덩어리 차축을 링크와 코일 스프링으로 받칩니다.'],
+  LEAF: ['일체식 차축 · 판스프링', '뒤는 한 덩어리 차축을 판스프링으로 받칩니다.'], ST: ['스트럿', '뒤는 쇽업소버가 기둥 역할을 하는 스트럿입니다.'] };
+const VARIANT = {   // 같은 차종의 다른 사양
+  '아반떼': '일부 사양(N 라인 등)은 뒤가 멀티링크입니다.', '코나': '일부 사양은 뒤가 멀티링크입니다.', '셀토스': '네바퀴굴림은 뒤가 멀티링크입니다.', '티볼리': '네바퀴굴림은 뒤가 멀티링크입니다.',
+  '트레일블레이저': '네바퀴굴림은 9단 자동변속기이고 뒤에 보조 링크(Z링크)가 더해집니다.', '렉스턴 스포츠': '적재함이 긴 칸은 판스프링 사양도 있습니다.', '스타리아': '화물용은 뒤 서스펜션이 다를 수 있습니다.',
 };
-const CHASSIS_GEN = { '그랜드 스타렉스': ['fr', '실제 뒤 서스펜션은 일체식 차축(5링크 또는 판스프링)입니다.'] };
-const FRONT_MOTOR = new Set(['EV3']);   // 앞 모터 기본, 나머지 전기차는 뒤 모터 기본
 const SYSTEMS = ['차체', '동력', '배기', '연료', '현가', '조향', '제동', '배터리'];
-
+// 구조표(car-underbody/specs.js)의 한 줄을 풀어 씀
+function specOf(sel) {
+  const t = (window.CAR_SPEC || {})[sel.name] || {}, [pw, tr, dr = '', front = 'S', rear = 'ML', tg = ''] = (t[sel.code] || t['*'] || 'I4 2.0 g|AT6|FF|S|ML').split('|');
+  const tags = new Set(tg.split(',').filter(Boolean)), a = pw.split(' ');
+  if (a[0] === 'EV') return { ev: true, kwh: a[1], mods: +a[2], motor: a[3], front, rear, tags, drive: a[3] === 'front' ? 'FF' : 'FR' };
+  return { n: +a[0][1], v: a[0][0] === 'V', turbo: (a[1].match(/T/g) || []).length, disp: parseFloat(a[1]).toFixed(a[1].includes('1.35') ? 2 : 1), fuel: a[2], trans: tr.replace(/\d/g, ''), gears: +tr.replace(/\D/g, ''), drive: dr.split('+')[0], frame: dr.includes('+F'), front, rear, tags, small: parseFloat(a[1]) / +a[0][1] < 0.42 };
+}
+const engineName = p => `${p.v ? 'V형' : '직렬'} ${p.n}기통 ${p.disp}${p.turbo > 1 ? ' 트윈터보' : p.turbo ? ' 터보' : ''} ${p.fuel === 'd' ? '디젤' : '가솔린'}${p.trans === 'HEV' ? ' 하이브리드' : ''}`;
+const transName = p => ({ AT: `${p.gears}단 자동변속기`, DCT: `${p.gears}단 듀얼 클러치 변속기`, CVT: '무단변속기', HEV: '하이브리드 전용 변속기' })[p.trans];
+const TAG = { slide: '양쪽 미닫이문', ray: '조수석 쪽은 가운데 기둥이 없고 뒷문이 미닫이문', cast: '뒤 차체를 한 덩어리로 주조(기가캐스팅)', tleaf: '뒤에 가로로 놓인 복합재 판스프링', air: '에어 서스펜션' };
+function specText(p) {
+  const drive = { FF: '앞바퀴굴림', FR: '뒷바퀴굴림', AWD: '네바퀴굴림', '4WD': '네바퀴굴림' }[p.drive];
+  return [p.ev ? `배터리 ${p.kwh} kWh${p.mods ? ` · 모듈 ${p.mods}개${p.tags.has('est') ? '(추정)' : ''}` : ''} · ${p.motor === 'front' ? '앞' : '뒤'} 모터` : `${engineName(p)} · ${transName(p)} · ${drive}`,
+    `앞 ${p.front === 'DW' ? '더블위시본(멀티링크)' : '맥퍼슨 스트럿'} · 뒤 ${REAR[p.rear][0]}`, ...[...p.tags].filter(t => TAG[t]).map(t => TAG[t]), ...(p.frame ? ['사다리꼴 프레임'] : [])];
+}
 function chassisOf(sel) {
-  const rec = Object.values(CARS).flat().find(r => r[0] === sel.name), ev = !!(rec[6] && rec[6].ev);
-  const [key, note = ''] = CHASSIS_GEN[sel.code] || CHASSIS[sel.name] || [ev ? 'ev' : 'ff_multi'];
-  return { key, note, motor: key === 'ev' ? (FRONT_MOTOR.has(sel.name) ? 'front' : 'rear') : null };
+  const sp = specOf(sel), key = sp.ev ? 'ev' : sp.frame ? 'ladder' : sp.drive === 'FR' || sp.drive === '4WD' ? 'fr' : sp.rear === 'TB' ? 'ff_beam' : 'ff_multi';
+  return { key, sp, note: sel.code === '일렉트릭 (AX1 EV)' ? '' : VARIANT[sel.name] || '', motor: sp.ev ? sp.motor : null };
 }
 function showChassis(sel) {
-  const c = chassisOf(sel), P = PLATFORM[c.key];
-  const motor = c.motor ? ` 기본 사양은 ${c.motor === 'front' ? '앞' : '뒤'} 모터이며, 네바퀴굴림은 앞뒤에 모두 있습니다.` : '';
-  document.getElementById('underInfo').innerHTML = `<b>${P.title}</b><br>${P.desc}${motor}` +
+  const c = chassisOf(sel), P = PLATFORM[c.key], drive = c.sp.drive === 'AWD' || c.key === 'fr' && c.sp.drive === '4WD' ? '네바퀴굴림' : P[0];
+  const motor = c.motor ? ` 기본 사양은 ${c.motor === 'front' ? '앞' : '뒤'} 모터입니다.` : '';
+  document.getElementById('underInfo').innerHTML = `<b>${drive} · ${REAR[c.sp.rear][0]}</b><br>${drive === '네바퀴굴림' ? `엔진을 ${c.key === 'fr' ? '세로' : '가로'}로 놓고 추진축으로 앞뒤 바퀴를 모두 굴립니다.` : P[1]} ${REAR[c.sp.rear][1]}${motor}` +
     (c.note ? `<br><span class="hint">${c.note}</span>` : '') +
     '<br><span class="hint">제조사 도면이 아닌 유형별 대표 구조이며, 축거와 바퀴 크기는 차종 치수에 맞췄습니다.</span>';
 }
@@ -2053,6 +2058,7 @@ const underFill = new THREE.HemisphereLight(0xdfe6ea, 0xffffff, 0.35); underFill
 let underRoot = null, underToken = 0, underPick = null;
 const underShow = { body: true, wheel: true, sys: null };
 
+let DT_ = null; const DT = () => DT_ ??= window.makeDetail(THREE, mergeGeometries);   // 엔진·모터·배터리 부품 (car-underbody/detail.js)
 const platformCache = {};
 function loadPlatform(key) {
   return platformCache[key] ??= new Promise((res, rej) => {
@@ -2084,6 +2090,7 @@ function loadPlatform(key) {
 
 // 기준 하부(축거·윤거·바퀴 반지름)를 고른 차의 치수로 옮김
 // 앞·뒤 부품은 차축과 함께 이동, 가운데 부품은 축 사이에서 늘이고 줄임, 바퀴·브레이크는 바퀴 중심 기준으로 크기 조정
+const trackZ = () => { const tw = 0.2 + 0.05 * Math.min(1, (S.W - 1.55) / 0.4); return S.halfW(S.uOf(S.wheelsX[0])) - tw / 2 - 0.02; };   // 바퀴 중심의 좌우 거리
 function fitUnder(meta) {
   const hb = meta.wheelbase / 2000, tr = meta.track / 1000, rr = meta.tyreRadius / 1000;
   const [xf, xb] = S.wheelsX, R = S.tireR, tw = 0.2 + 0.05 * Math.min(1, (S.W - 1.55) / 0.4);
@@ -2107,6 +2114,49 @@ function fitUnder(meta) {
 }
 
 const partsFor = (meta, c) => meta.parts.filter(p => !(c.motor && /^(motor|half_shaft)_(front|rear)/.test(p.name) && !p.name.includes(c.motor)));   // 앞 또는 뒤 모터만
+// 차종의 하부 부품 목록: 기본 유형에서 시작해 구조표대로 서스펜션과 구동계를 바꿔 끼움
+async function chassisParts(c) {
+  const sp = c.sp, base = await loadPlatform(c.key), out = [], D = DT(), [xf, xb] = S.wheelsX, R = S.tireR, zt = trackZ(), kz = zt / 0.8, V = D.V3;
+  const take = (meta, ok) => { const fit = fitUnder(meta); for (const p of meta.parts) if (ok(p.name)) out.push({ ...p, pos: fit(p) }); };
+  const LINKS = /^(knuckle_rear|lower_arm_rear|front_link_rear|toe_link_rear|upper_arm_rear|trailing_arm_rear|spring_rear|damper_rear|sway_bar_rear|subframe_rear|half_shaft_rear|diff_rear)/, drop = [];
+  const other = [];
+  if (c.key === 'ev' && sp.rear === 'TB') { drop.push(LINKS, /^(disc|caliper)_rear/); other.push(['ff_beam', /^(torsion_beam|spring_beam|damper_rear|disc_rear|caliper_rear)/]); }
+  if (sp.drive === 'AWD') { drop.push(/^(floor_ff|exhaust_mid_ff|heat_shield_ff|subframe_rear|fuel_tank|tank_straps)/); other.push(['fr', /^(floor_fr|exhaust_mid_fr|heat_shield_fr|propshaft|diff_rear|half_shaft_rear|subframe_rear_drive|fuel_tank_saddle|tank_straps_fr)/]); }
+  if (c.key === 'ladder' && sp.rear !== 'LEAF') drop.push(/^leaf_spring/);
+  if (c.key === 'ladder' && sp.rear === 'ML') { drop.push(/^(live_axle|damper_truck)/); other.push(['fr', LINKS]); }
+  if (c.key === 'fr' && sp.rear === '5L') { drop.push(LINKS); other.push(['ladder', /^(live_axle|damper_truck)/]); }
+  if (sp.rear === 'ST') drop.push(/^(upper_arm_rear|spring_rear)/);
+  if (sp.tags.has('tleaf')) drop.push(/^spring_rear/);
+  if (sp.tags.has('air')) drop.push(/^spring_(front|rear)/);
+  const keep = new Set(partsFor(base, c).map(p => p.name));
+  take(base, n => keep.has(n) && !drop.some(r => r.test(n)));
+  for (const [k, r] of other) take(await loadPlatform(k), n => r.test(n));
+  // ----- 직접 만드는 부품
+  const add = (name, ko, zone, system, style, ...gs) => { const g = gs.length > 1 ? mergeGeometries(gs.map(D.norm)) : D.norm(gs[0]); out.push({ name, ko, zone, system, color: style[0], metal: style[1], rough: style[2], pos: g.attributes.position.array, nor: g.attributes.normal.array, index: g.index.array }); };
+  const ARM = ['#7d858c', 0.8, 0.4], COIL = ['#3f6fa3', 0.5, 0.4], RUB = ['#17191b', 0, 0.85], rod = (a, b, r = 0.014) => D.tube([a, a.clone().lerp(b, 0.5), b], r, 6, 8), eye = p => D.cx(0.024, 0.045, 12).translate(p.x, p.y, p.z);
+  const coil = (x, y0, y1, z, r) => D.tube(Array.from({ length: 61 }, (_, i) => V(x + Math.cos(i / 60 * Math.PI * 12) * r, y0 + (y1 - y0) * i / 60, z + Math.sin(i / 60 * Math.PI * 12) * r)), 0.0065, 110, 6);
+  for (const [sg, sd, ko] of [[-1, 'l', ' (왼쪽)'], [1, 'r', ' (오른쪽)']]) {
+    if (sp.front === 'DW' && c.key !== 'ladder') {
+      const y = R + 0.3, zi = 0.44 * kz * sg, zo = (zt - 0.1) * sg, a = V(xf + 0.13, y, zi), b = V(xf - 0.14, y, zi), t = V(xf, y - 0.01, zo);
+      add('upper_arm_front_' + sd, '앞 위쪽 암' + ko, 'front', '현가', ARM, rod(a, t), rod(b, t), eye(a), eye(b), D.tube([t, V(xf - 0.01, R + 0.2, zo + 0.02 * sg), V(xf - 0.02, R + 0.1, zo + 0.02 * sg)], 0.017, 10, 8));
+    }
+    if (sp.rear === '5L') {
+      const zc = 0.5 * kz * sg, p = [[V(xb + 0.52, R - 0.01, 0.47 * kz * sg), V(xb + 0.06, R - 0.05, 0.54 * kz * sg)], [V(xb + 0.42, R + 0.1, 0.27 * kz * sg), V(xb + 0.02, R + 0.1, 0.2 * kz * sg)]];
+      add('coil_rear_' + sd, '뒤 코일 스프링' + ko, 'rear', '현가', COIL, coil(xb, R + 0.07, R + 0.25, zc, 0.055));
+      add('link5_rear_' + sd, '뒤 차축 링크' + ko, 'rear', '현가', ARM, ...p.flatMap(([a, b]) => [rod(a, b, 0.018), eye(a), eye(b)]));
+    }
+    if (sp.rear === 'ST') add('coil_rear_' + sd, '뒤 스트럿 스프링' + ko, 'rear', '현가', COIL, coil(xb - 0.045, R + 0.13, R + 0.31, 0.625 * kz * sg, 0.055));
+    if (sp.tags.has('air')) for (const [z, x, y, zz, h] of [['front', xf, R + 0.31, 0.6, 0.2], ['rear', xb - 0.06, R + 0.01, 0.505, 0.18]])
+      add(`air_${z}_${sd}`, `${z === 'front' ? '앞' : '뒤'} 공기 스프링${ko}`, z, '현가', RUB, D.cy(0.058, h, 20).translate(x, y, zz * kz * sg), ...[-1, 0, 1].map(i => D.cy(0.066, h * 0.2, 20).translate(x, y + i * h * 0.3, zz * kz * sg)));
+    if (c.key === 'fr' && sp.drive === '4WD') add('half_shaft_front_' + sd, '앞 구동축' + ko, 'front', '동력', ARM, D.cz(0.015, zt - 0.33).translate(xf, R, sg * (zt + 0.17) / 2), D.cz(0.04, 0.09).translate(xf, R, sg * 0.25), D.cz(0.042, 0.09).translate(xf, R, sg * (zt - 0.1)));
+  }
+  if (sp.rear === '5L') { const a = V(xb - 0.13, R + 0.08, -0.5 * kz), b = V(xb - 0.13, R + 0.04, 0.46 * kz); add('panhard', '가로 버팀대(패너드 로드)', 'rear', '현가', ARM, rod(a, b, 0.016), eye(a), eye(b)); }
+  if (sp.tags.has('tleaf')) add('leaf_cross', '가로 복합재 판스프링', 'rear', '현가', ['#4b5136', 0.1, 0.5], ...Array.from({ length: 11 }, (_, i) => { const q = i / 5 - 1; return D.box(xb - 0.23, R - 0.12 + 0.05 * q * q, q * 0.55 * kz, 0.075, 0.018, 0.115 * kz).applyMatrix4(D.mx()); }));
+  if (sp.tags.has('air')) add('air_tank', '공기 탱크와 압축기', 'rear', '현가', RUB, D.cz(0.07, 0.5, 20).translate(xb - 0.52, R + 0.02, 0));
+  if (c.key === 'fr' && sp.drive === '4WD') add('propshaft_awd', '앞 추진축', 'front', '동력', ARM, rod(V(xf - 0.62, R - 0.02, 0.15), V(xf + 0.02, R - 0.02, 0.17), 0.022), D.cx(0.07, 0.15, 18).translate(xf + 0.02, R, 0.16));
+  if (sp.tags.has('hev')) add('hv_battery', '하이브리드 배터리', 'rear', '배터리', ['#4d6b7f', 0.4, 0.45], D.box(xb + 0.42, R + 0.22, 0, 0.3, 0.14, 0.82), ...Array.from({ length: 9 }, (_, i) => D.box(xb + 0.42, R + 0.295, (i - 4) * 0.085, 0.27, 0.012, 0.02)));
+  return out;
+}
 async function startUnder(sel) {
   clearGLB(); stopSF(); leaveUnder(); preferUnder = true; preferBuild = false;
   const token = ++underToken, c = chassisOf(sel);
@@ -2115,14 +2165,14 @@ async function startUnder(sel) {
   controls.maxPolarAngle = Math.PI; controls.minDistance = 0.6;
   underLight.visible = underFill.visible = true; sun.castShadow = false; renderer.toneMappingExposure = 0.8; applyMarks(); applyUnder();
   runCommand('<rotate: underbody (full, under-level, medium)>');
-  let meta;
-  try { meta = await loadPlatform(c.key); }
+  let parts;
+  try { parts = await chassisParts(c); }
   catch (e) { console.warn(e); if (token === underToken) { preferUnder = false; setMode('proc', '하부 모델을 불러오지 못했습니다. car-underbody 폴더가 함께 있는지 확인해 주세요.'); } return; }
   if (token !== underToken) return;
-  const fit = fitUnder(meta); underRoot = new THREE.Group();
-  for (const p of partsFor(meta, c)) {
+  underRoot = new THREE.Group();
+  for (const p of parts) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(fit(p), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(p.nor.slice(), 3));
     g.setIndex(new THREE.BufferAttribute(p.index, 1));
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.color, metalness: p.metal, roughness: p.rough }));
@@ -2199,8 +2249,16 @@ const STAGES = {
   susp: ['서스펜션 · 제동 · 조향', '바퀴 안쪽에 브레이크와 구동축을 끼우고, 바퀴를 붙잡는 서브프레임과 링크를 놓습니다.'],
   axle: ['차축과 구동축', '브레이크와 차축, 배기관처럼 프레임 아래에 놓이는 부품입니다.'],
   frame: ['사다리꼴 프레임', '차체와 짐을 떠받치는 굵은 프레임을 차축 위에 얹습니다.'],
-  power: ['동력 장치', '바퀴를 굴리는 힘을 만들고 전달하는 부품입니다.'],
-  battery: ['배터리와 모터', '바퀴를 굴리는 모터와 바닥에 까는 배터리 팩입니다.'],
+  rdrive: ['뒤 구동축과 서스펜션', '뒷바퀴로도 힘을 보내는 차라 뒤 디퍼렌셜과 구동축, 링크를 한 묶음으로 먼저 맞춥니다.'],
+  engine: ['엔진 조립', '블록에 크랭크와 피스톤을 넣고 헤드와 캠, 타이밍 체인을 답니다.'],
+  gear: ['변속기 조립', '엔진 힘의 세기와 빠르기를 바꾸는 기어를 넣고 케이스를 닫습니다.'],
+  acc: ['벨트와 보조 장치', '엔진 힘으로 도는 발전기, 에어컨 컴프레서, 워터펌프를 답니다.'],
+  pre: ['배기와 연료 장치', '엔진 자리보다 아래에 놓이는 배기관과 연료탱크, 구동축을 먼저 놓습니다.'],
+  epre: ['고전압 장치', '배터리와 모터를 이을 고전압 배선과 충전 제어기를 놓습니다.'],
+  power: ['엔진 얹기', '완성한 엔진과 변속기를 차에 내려놓고 나머지 장치를 잇습니다.'],
+  battery: ['배터리 조립', '바닥 케이스에 냉각판을 깔고 모듈을 채운 뒤 덮개를 볼트로 닫습니다.'],
+  motor: ['모터 조립', '고정자에 구리 권선을 끼우고 자석이 든 회전자를 넣은 뒤 감속기와 인버터를 답니다.'],
+  epower: ['모터 얹기', '완성한 모터를 차축에 내려놓고 고전압 장치를 잇습니다.'],
   floor: ['바닥과 앞뒤 뼈대', '하부 부품을 다 놓은 뒤 그 위를 바닥판으로 덮습니다.'],
   cabin: ['실내', '지붕이 닫히기 전에 대시보드와 시트를 위에서 내려놓습니다.'],
   bone: ['차체 골격', '기둥을 세우고 지붕 뼈대를 얹어 승객 공간을 만듭니다.'],
@@ -2209,8 +2267,11 @@ const STAGES = {
 };
 const HOLD = 3;
 let bRoot = null, bToken = 0, bItems = [], bSteps = [], bStages = [], bT = 0, bEnd = 1, bPlaying = false, bAuto = true, bLast = 0, bSpeed = 1, bOwn = [], bSel = null;
+let bNuts = null, bPack = null, bKits = [], bCams = [], bShadowN = 0; const planCache = new Map();
 let bReal = null, bShade = null, bWait = false;       // bReal: 실제 모델 조립 상태 { parts, state, … }
 const FRAME_MAT = new THREE.MeshStandardMaterial({ color: 0x9aa4aa, metalness: 0.6, roughness: 0.42 });
+const HIGH_MAT = new THREE.MeshStandardMaterial({ color: 0x54697f, metalness: 0.65, roughness: 0.38 });     // 충돌 때 버티는 고강도 강재
+const CAST_MAT = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, metalness: 0.8, roughness: 0.45 });     // 알루미늄 주조
 const SEAT_MAT = new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.75 });
 const SEAT_MAT2 = new THREE.MeshStandardMaterial({ color: 0x6d5a49, roughness: 0.7 });
 const DASH_MAT = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.65 });
@@ -2219,6 +2280,7 @@ const PANEL_MATS = [MAT.paint, MAT.glass, MAT.trim];
 
 // 하부 부품을 실제로 함께 다는 묶음으로 모음: [이름 규칙, 단계, 묶음, 이름]. @는 앞·뒤로 바뀜
 const UNITS = [
+  [/^(coil_rear|air_)/, 'susp', 'coil@', '@ 스프링'],
   [/^spare/, 'susp', 'spare', '예비 타이어'],
   [/^(tyre|rim|hub)_/, 'wheel', 'wheel@', '@ 바퀴'],
   [/^(disc|caliper|knuckle)_/, 'susp', 'brake@', '@ 브레이크와 너클'],
@@ -2228,12 +2290,14 @@ const UNITS = [
   [/^tie_rod/, 'susp', 'tie', '타이로드'],
   [/^half_shaft/, 'susp', 'shaft@', '@ 구동축'],
   [/^skid_plate/, 'susp', 'skid', '하부 보호판', 1],
-  [/^(engine|oil_pan|mount|gearbox|transfer)/, 'power', 'engine', '엔진과 변속기', 1],
+  [/^hv_battery/, 'floor', 'hvb', '하이브리드 배터리', 1],
+  [/^mount/, 'power', 'mount', '엔진 마운트', 1],
+  [/^transfer/, 'power', 'transfer', '네바퀴굴림 동력 분배 장치', 1],
   [/^exhaust/, 'power', 'exhaust', '배기관과 소음기', 1],
   [/^heat_shield/, 'power', 'shield', '배기 열 차단판', 1],
   [/^(fuel_tank|tank_straps)/, 'power', 'tank', '연료탱크', 1],
   [/^propshaft/, 'power', 'prop', '추진축', 1],
-  [/^(battery_tray|cooling|battery_side)/, 'power', 'tray', '배터리 케이스와 냉각판', 1],
+  [/^(battery_tray|cooling|battery_side)/, 'battery', 'tray', '배터리 케이스와 냉각판', 1],
   [/^(charger|hv_)/, 'power', 'charger', '충전 제어기와 고전압 배선', 1],
   [/^(frame_|bumper_.*truck)/, 'frame', 'frame', '사다리꼴 프레임', 1],
   [/^(front_rail|bumper_front)/, 'floor', 'railF', '앞 뼈대와 범퍼 빔', 1],
@@ -2241,13 +2305,15 @@ const UNITS = [
   [/^(floor_|sill_|cab_floor)/, 'floor', 'floor', '바닥판', 1],
   [/^rear_floor/, 'floor', 'floorR', '뒤 바닥판', 1],
 ];
-function unitOf(p, ladder, solid) {
+function unitOf(p, ladder, solid, sp) {
   const side = (p.name.match(/_([lr])$/) || [])[1] || '', at = p.zone === 'front' ? '앞' : '뒤';
   // 좌우가 이어진 차축은 바퀴·브레이크와 한 덩어리로 들어옴 (공장에서도 미리 조립해 둠)
   if (solid && p.zone === 'rear' && (/^(torsion_beam|live_axle|disc|caliper)/.test(p.name) || (p.system === '바퀴' && !/^spare/.test(p.name)))) return { stage: 'wheel', pair: 'axleR', key: 'axleR', ko: '뒤 바퀴와 ' + solid, title: '뒤 바퀴와 ' + solid, drop: true };
+  if (sp.tags.has('cast') && /^(rear_floor|rear_rail)/.test(p.name)) return { stage: 'floor', pair: 'cast', key: 'cast', ko: '뒤 차체 일체 주조(기가캐스팅)', title: '뒤 차체 일체 주조(기가캐스팅)' };
   const r = UNITS.find(u => u[0].test(p.name));
   let st = r ? r[1] : ['현가', '조향', '제동'].includes(p.system) || /subframe/.test(p.name) ? 'susp' : ['동력', '배기', '연료', '배터리'].includes(p.system) ? 'power' : 'floor';
-  if (ladder && (st === 'susp' || st === 'power') && !/^(engine|oil_pan|mount|gearbox|transfer|radiator)/.test(p.name)) st = 'axle';   // 프레임 아래에 달리는 것은 프레임보다 먼저
+  if (!ladder && !sp.ev && ['FR', '4WD', 'AWD'].includes(sp.drive) && /^(diff_rear|sway_bar_rear|leaf_cross|panhard|live_axle|damper_truck_rear)|_rear(_|$)/.test(p.name) && (st === 'susp' || p.name.startsWith('diff'))) st = 'rdrive';
+  if (ladder && (st === 'susp' || st === 'power') && !/^(mount|transfer|radiator)/.test(p.name)) st = 'axle';   // 프레임 아래에 달리는 것은 프레임보다 먼저
   const pair = r ? r[2].replace('@', p.zone) : p.name.replace(/_[lr]$/, ''), one = r ? r[4] : !side;
   const ko = r ? r[3].replace('@', at) : p.ko.replace(/ \((왼쪽|오른쪽)\)$/, '');
   return { stage: st, pair, key: one ? pair : pair + side, ko: ko + (one || !side ? '' : side === 'l' ? ' (왼쪽)' : ' (오른쪽)'), title: ko };
@@ -2264,15 +2330,65 @@ function addItem(objs, stage, ko, pair = ko, more = {}) {
   g.visible = false; bRoot.add(g);
   const it = { g, home: c, stage, ko, pair, title: more.title || ko, ...more }; bItems.push(it); return it;
 }
-function addChassis(meta, c) {
-  const fit = fitUnder(meta), units = new Map(), ladder = c.key === 'ladder', solid = ladder ? '일체식 차축' : c.key === 'ff_beam' ? '토션빔 차축' : '';
-  for (const p of partsFor(meta, c)) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(fit(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.nor.slice(), 3)); g.setIndex(new THREE.BufferAttribute(p.index, 1));
-    const mat = new THREE.MeshStandardMaterial({ color: p.color, metalness: p.metal, roughness: p.rough }); bOwn.push(g, mat);
-    const u = unitOf(p, ladder, solid); if (!units.has(u.key)) units.set(u.key, { ...u, objs: [] });
-    units.get(u.key).objs.push(new THREE.Mesh(g, mat));
+function addChassis(parts, c) {
+  const units = new Map(), ladder = c.key === 'ladder', solid = { TB: '토션빔 차축', '5L': '일체식 차축', LEAF: '일체식 차축' }[c.sp.rear] || '', mats = new Map(), hubs = [];
+  for (const p of parts) {
+    if (/^(engine|oil_pan|gearbox|motor_|battery_modules)/.test(p.name)) continue;          // 부품 단위로 따로 조립
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.nor.slice(), 3)); g.setIndex(new THREE.BufferAttribute(p.index, 1));
+    const mk = [p.color, p.metal, p.rough].join(); if (!mats.has(mk)) { const m = new THREE.MeshStandardMaterial({ color: p.color, metalness: p.metal, roughness: p.rough }); mats.set(mk, m); bOwn.push(m); }
+    bOwn.push(g);
+    if (/^hub_/.test(p.name)) { g.computeBoundingBox(); hubs.push(g.boundingBox); }
+    const u = unitOf(p, ladder, solid, c.sp); if (!units.has(u.key)) units.set(u.key, { ...u, objs: [] });
+    units.get(u.key).objs.push(new THREE.Mesh(g, mats.get(mk)));
   }
-  for (const u of units.values()) addItem(u.objs, u.stage, u.ko, u.pair, { title: u.title, drop: u.drop });
+  for (const u of units.values()) fasten(addItem(mergeSame(u.objs), u.stage, u.ko, u.pair, { title: u.title, drop: u.drop }));
+  // 휠 너트
+  const D = DT(), n = S.spec.type === 'light' ? 4 : 5, list = hubs.flatMap(b => { const c0 = b.getCenter(new THREE.Vector3()), sg = Math.sign(c0.z), z = sg > 0 ? b.max.z : b.min.z; return Array.from({ length: n }, (_, i) => ({ p: D.V3(c0.x + 0.052 * Math.cos(i / n * Math.PI * 2), c0.y + 0.052 * Math.sin(i / n * Math.PI * 2), z - sg * 0.004), d: D.V3(0, 0, sg), r: 0.0105, far: 0.25 })); });
+  const m = D.boltMesh(list.length); m.userData.ko = '휠 너트'; m.visible = false; bRoot.add(m); bNuts = { m, list, n };
+}
+// 재질이 같은 물체는 하나로 합쳐 그리는 횟수를 줄임
+function mergeSame(objs) {
+  const by = new Map(); objs.forEach(o => { if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(o.geometry); });
+  return [...by].map(([m, l]) => { if (l.length === 1) return new THREE.Mesh(l[0], m); const g = mergeGeometries(l); bOwn.push(g); return new THREE.Mesh(g, m); });
+}
+// 놓인 부품을 조이는 볼트: 모서리에서 가장 바깥에 있는 꼭짓점 위에 박음
+const FASTEN = /서브프레임|범퍼 빔|위쪽 암|기어박스|조향|프레임|주조|디퍼렌셜|배터리 케이스|연료탱크|쇽업소버/;
+function fasten(it) {
+  if (!FASTEN.test(it.ko)) return it;
+  const D = DT(), strut = /쇽업소버/.test(it.ko), box = new THREE.Box3().setFromObject(it.g), c = box.getCenter(new THREE.Vector3()), h = box.max.y - box.min.y, best = Array.from({ length: 4 }, () => null), v = new THREE.Vector3(); let top = null;
+  it.g.updateMatrixWorld(true);
+  it.g.traverse(o => {
+    if (!o.isMesh) return; const P = o.geometry.attributes.position, N = o.geometry.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (!top || v.y > top.y) top = v.clone();
+      if (N.getY(i) < 0.7 || v.y < box.min.y + h * 0.3) continue;
+      const q = (v.x > c.x ? 1 : 0) + (v.z > c.z ? 2 : 0), w = Math.abs(v.x - c.x) + Math.abs(v.z - c.z); if (!best[q] || w > best[q].w) best[q] = { w, p: v.clone() };
+    }
+  });
+  const pts = strut ? [0, 1, 2].map(i => D.V3(c.x + 0.036 * Math.cos(i * 2.1), top.y, c.z + 0.036 * Math.sin(i * 2.1))) : best.filter(Boolean).map(b => b.p.lerp(D.V3(c.x, b.p.y, c.z), 0.04));
+  if (!pts.length) return it;
+  const list = pts.map(p => ({ p: p.sub(it.home), d: D.V3(0, 1, 0), r: strut ? 0.0075 : 0.0095, far: 0.2 })), m = D.boltMesh(list.length); m.userData.ko = it.ko + ' 볼트'; m.visible = false; it.g.add(m); it.bolts = { m, list }; return it;
+}
+// 작업대에서 조립한 뒤 차에 내려놓는 묶음 (엔진+변속기, 모터)
+function addKit(K, stage, ko, title, x, y, z, rot, sc) {
+  const g = new THREE.Group(); K.root.rotation.y = rot; K.root.scale.setScalar(sc); g.add(K.root); g.position.set(x, y, z); g.visible = false; bRoot.add(g);
+  K.steps.forEach(s => s.pose(1));
+  K.inner.traverse(o => { o.userData.noVox = true; }); K.root.traverse(o => { if (o.isMesh) { o.userData.ko ??= ko; o.castShadow = !o.isInstancedMesh && !o.userData.noVox; o.receiveShadow = false; } });
+  const it = { g, home: g.position.clone(), stage, ko, pair: ko, title, kit: K }; bItems.push(it); bKits.push(K); return it;
+}
+function addPower(c, parts) {
+  const sp = c.sp, D = DT(), [xf, xb] = S.wheelsX, R = S.tireR, kz = trackZ() / 0.8, hood = (x0, x1) => { let y = 9; for (let i = 0; i <= 8; i++) y = Math.min(y, S.yt(S.uOf(x0 + (x1 - x0) * i / 8))); return y - 0.06; };
+  if (sp.ev) {
+    const f = sp.motor === 'front', K = D.motor(f ? 0.14 : -0.14, f ? '앞 구동 모터' : '뒤 구동 모터'), sc = 0.95;
+    addKit(K, 'epower', '구동 모터', '완성한 모터를 차축에 내려놓기', (f ? xf : xb) + (f ? 0.14 : -0.14) * sc, R + 0.02, 0.03, -Math.PI / 2, sc);
+    const b = new THREE.Box3(), v = new THREE.Vector3(), t = parts.find(p => p.name === 'battery_tray'); for (let i = 0; i < t.pos.length; i += 3) b.expandByPoint(v.set(t.pos[i], t.pos[i + 1], t.pos[i + 2]));
+    const P = D.pack({ x0: b.min.x + 0.05, x1: b.max.x - 0.05, z: 0.62 * kz, y0: b.min.y + 0.012, y1: b.min.y + 0.082 }, sp.mods || 16, 4, sp.kwh, sp.mods && !sp.tags.has('est')); P.root.traverse(o => { if (o.isMesh) { o.userData.ko ??= '배터리'; o.castShadow = false; } });
+    bRoot.add(P.root); P.root.visible = false; bPack = P; bKits.push(P); return;
+  }
+  const ff = c.key.startsWith('ff'), K = D.engine({ ...sp, lay: ff ? 'ff' : 'fr', ex: ff ? 1 : -1, awd: !ff && sp.drive === '4WD' && !sp.frame }), top = sp.v ? 0.435 : 0.41;
+  const a = -(K.L / 2 + 0.29), b = K.L / 2 + 0.11, y = ff ? R + 0.045 : c.key === 'ladder' ? R + 0.14 : R + 0.03, x = ff ? xf + 0.19 : xf + 0.1;
+  const sc = Math.max(0.7, Math.min(1, (hood(x - 0.2, x + 0.25) - y) / top, ff ? 0.86 * kz / (b - a) : 0.5 / (K.L / 2 + 0.1)));
+  addKit(K, 'power', '엔진과 변속기', '완성한 엔진과 변속기를 차에 내려놓기', ff ? xf + 0.19 * sc : x, y, ff ? -(a + b) / 2 * sc : 0, ff ? -Math.PI / 2 : 0, sc);
 }
 
 // 차체 한 장을 외판으로 나눔
@@ -2325,31 +2441,63 @@ function addPanels() {
     addItem(o.clone(), 'body', ko, '램프와 마무리 부품', { title: '램프와 마무리 부품', order: 21, dir: c.x > S.L * 0.36 ? 'f' : c.x < -S.L * 0.36 ? 'b' : 's' });
   }
 }
-// 승객 공간의 뼈대와 실내 (치수에 맞춘 대표 형상)
-function addCabin() {
-  const { T } = S, V = (x, y, z) => new THREE.Vector3(x, y, z), low = S.T.clear + 0.16, back = T.cab ? T.cab + 0.02 : T.cp ? Math.max(0.06, T.D + 0.01) : T.D + 0.02;
+// 승객 공간의 뼈대와 실내 (치수에 맞춘 대표 형상). 기둥 수, 지붕 가로대, 문레일, 적재함은 차 형태를 따름
+function sweep(pts, w, d, up) {                              // 모서리를 깎은 각관: w 차 앞뒤(면) 방향 폭, d 바깥 방향 두께
+  const P = [], sec = [[-.5, -.3], [-.3, -.5], [.3, -.5], [.5, -.3], [.5, .3], [.3, .5], [-.3, .5], [-.5, .3]], T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), n = pts.length;
+  const rings = pts.map((p, i) => {
+    T.subVectors(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)]).normalize(); N.copy(up || (Math.abs(p.z) > 0.05 ? new THREE.Vector3(0, 0, Math.sign(p.z)) : new THREE.Vector3(0, 1, 0))); N.addScaledVector(T, -N.dot(T)).normalize(); B.crossVectors(T, N);
+    const ww = typeof w === 'function' ? w(i / (n - 1)) : w; return sec.map(([a, b]) => p.clone().addScaledVector(B, a * ww).addScaledVector(N, b * d));
+  });
+  const tri = (a, b, c) => P.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < 8; j++) { const k = (j + 1) % 8, a = rings[i][j], b = rings[i][k], c = rings[i + 1][k], e = rings[i + 1][j]; tri(a, b, c); tri(a, c, e); }
+  for (const [r, f] of [[rings[0], 1], [rings[n - 1], 0]]) for (let j = 1; j < 7; j++) f ? tri(r[0], r[j + 1], r[j]) : tri(r[0], r[j], r[j + 1]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.computeVertexNormals(); return g;
+}
+function addCabin(sp) {
+  const { T } = S, V = (x, y, z) => new THREE.Vector3(x, y, z), low = S.T.clear + 0.16, back = T.cab ? T.cab + 0.02 : T.cp ? Math.max(0.06, T.D + 0.01) : T.D + 0.02, type = S.spec.type, D = DT();
   const put = (geo, mat, c, rot) => { const m = new THREE.Mesh(geo, mat); bOwn.push(geo); m.position.copy(c); if (rot) m.rotation.set(...rot); return m; };
-  const tube = (pts, r, ko, title, order) => {
-    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), Math.max(8, Math.min(90, pts.length * 3)), r, 8), m = new THREE.Mesh(g, FRAME_MAT); bOwn.push(g);
-    addItem(m, 'bone', ko, title, { title, order });
-  };
-  const edge = (u, y, sg) => V(S.xOf(u), y, sg * Math.max(0.1, Math.min(S.zEdge(u, y), S.zEdge(u, y + 0.03)) - 0.05));
+  const bar = (gs, ko, title, order, mat = FRAME_MAT) => { gs = [].concat(gs); const g = gs.length > 1 ? mergeGeometries(gs.map(D.norm)) : gs[0]; bOwn.push(g); return addItem(new THREE.Mesh(g, mat), 'bone', ko, title, { title, order }); };
+  const edge = (u, y, sg) => V(S.xOf(u), y, sg * Math.max(0.1, Math.min(S.zEdge(u, y), S.zEdge(u, y + 0.03)) - 0.05)), [xf, xb] = S.wheelsX, R = S.tireR, kz = trackZ() / 0.8;
+  const xDash = Math.min(S.xOf(T.A) - 0.12, xf - 0.24);        // 앞유리가 앞바퀴 위까지 나온 차도 방화벽은 엔진 뒤에 둠
+  const uC = Math.max(back, T.cp ?? T.C), van = type === 'mpv' || sp.tags.has('ray'), roofY = u => S.yt(u) - 0.09;
+  const post = (u, w0, w1, sg) => { const pts = [], y0 = Math.max(S.yb(u) + 0.08, low), y1 = roofY(u); for (let i = 0; i <= 10; i++) pts.push(edge(u, y0 + (y1 - y0) * i / 10, sg)); return sweep(pts, k => w0 + (w1 - w0) * Math.min(1, k * 1.5), 0.05); };
   for (const sg of [1, -1]) {
     const sd = sg > 0 ? ' (오른쪽)' : ' (왼쪽)', rail = [];
     // 간격이 넓으면 경사가 급한 앞유리 구간에서 곡선이 차체 밖으로 가로질러 나감 (스타리아·레이)
     for (let i = 0; i <= 60; i++) { const u = T.A - 0.01 + (back - T.A + 0.01) * i / 60; rail.push(edge(u, Math.min(S.yt(u - 0.01), S.yt(u), S.yt(u + 0.01)) - 0.09, sg)); }
-    tube(rail, 0.026, '지붕 옆 뼈대' + sd, '지붕 옆 뼈대', 3);
-    for (const [u, n] of [[T.A - 0.02, '앞 기둥(A필러)'], [T.bp, '가운데 기둥(B필러)'], [Math.max(back, T.cp ?? T.C), '뒤 기둥(C필러)']]) {
-      const pts = [], y0 = Math.max(S.yb(u) + 0.08, low), y1 = S.yt(u) - 0.09;
-      for (let i = 0; i <= 8; i++) pts.push(edge(u, y0 + (y1 - y0) * i / 8, sg));
-      tube(pts, 0.03, n + sd, n, n[0] === '뒤' ? 2 : n[0] === '가' ? 1 : 0);
-    }
+    bar(sweep(rail, 0.055, 0.042), '지붕 옆 뼈대' + sd, '지붕 옆 뼈대', 4, HIGH_MAT);
+    bar(post(T.A - 0.02, 0.13, 0.07, sg), '앞 기둥(A필러)' + sd, '앞 기둥(A필러)', 1, HIGH_MAT);
+    if (!(sp.tags.has('ray') && sg > 0)) bar(post(T.bp, 0.17, 0.07, sg), '가운데 기둥(B필러)' + sd, '가운데 기둥(B필러)', 2, HIGH_MAT);
+    bar(post(uC, 0.13, 0.08, sg), '뒤 기둥(C필러)' + sd, '뒤 기둥(C필러)', 3);
+    if (!T.cab && S.xOf(uC) - S.xOf(back) > 0.45) bar(post(back + 0.01, 0.1, 0.07, sg), '맨 뒤 기둥(D필러)' + sd, '맨 뒤 기둥(D필러)', 3);
+    // 앞바퀴 위 뼈대: 서스펜션 타워와 펜더 안쪽 뼈대
+    const xFw = xDash + 0.22, xT = Math.max(xf, xFw + 0.17), uF = S.uOf(xf + 0.42), zT = 0.6 * kz, yT = Math.min(R + 0.47, S.yt(S.uOf(xf)) - 0.07), yA = Math.min(S.belt(T.A) - 0.1, S.yt(S.uOf(xf - 0.1)) - 0.08);
+    if (!sp.frame) bar([D.cy(0.125, 0.16, 18, 0.085).translate(xT, yT - 0.08, zT * sg), D.box(xT, yT - 0.14, (zT + 0.07) * sg, 0.3, 0.02, 0.12)], (sp.front === 'DW' ? '알루미늄 주조 서스펜션 타워' : '서스펜션 타워') + sd, '앞 서스펜션 타워', 0, sp.front === 'DW' ? CAST_MAT : FRAME_MAT);
+    const inn = (u, y) => Math.min(S.zEdge(u, y) - 0.06, 0.74 * kz) * sg;
+    bar(sweep([V(xFw, yA, inn(S.uOf(xFw), yA)), V((xFw + xf + 0.42) / 2, yA, inn(S.uOf((xFw + xf + 0.42) / 2), yA)), V(xf + 0.42, Math.min(yA - 0.05, S.yt(uF) - 0.1), inn(uF, yA - 0.05) * 0.95)], 0.07, 0.045), '펜더 안쪽 뼈대' + sd, '펜더 안쪽 뼈대', 1);
+    if (van && (sg > 0 || !sp.tags.has('ray'))) { const pts = [], y = S.belt(T.C) - 0.12; for (let i = 0; i <= 14; i++) { const u = T.bp - 0.04 + (back + 0.02 - T.bp + 0.04) * i / 14; pts.push(V(S.xOf(u), y, sg * (S.zEdge(u, y) - 0.035))); } bar(sweep(pts, 0.045, 0.03), '미닫이문 레일' + sd, '미닫이문 레일', 6, HIGH_MAT); }
   }
-  for (let i = 0; i < 4; i++) {
-    const u = T.B - 0.01 + (Math.max(T.C, back) - T.B + 0.03) * i / 3, y = S.yt(u) - 0.09, z = S.zEdge(u, y) - 0.055;
-    tube([V(S.xOf(u), y, -z), V(S.xOf(u), y + 0.03, 0), V(S.xOf(u), y, z)], 0.018, '지붕 가로대', '지붕 가로대', 4);
+  // 지붕 가로대: 긴 차일수록 많고, 파노라마 지붕은 테두리 틀이 들어감
+  const uf = T.B - 0.01, ur = Math.max(back + 0.01, Math.min(T.C, uC)), bow = (u, w = 0.06) => { const y = roofY(u), z = S.zEdge(u, y) - 0.055, p = []; for (let i = 0; i <= 8; i++) { const q = i / 4 - 1; p.push(V(S.xOf(u), y + 0.03 * (1 - q * q), q * z)); } return sweep(p, w, 0.022, V(0, 1, 0)); };
+  const nBow = type === 'mpv' ? 6 : ['suv', 'boxy'].includes(type) ? 5 : type === 'pickup' ? 3 : 4, rear = ['mpv', 'suv', 'boxy', 'light'].includes(type) ? back + 0.02 : ur;
+  if (S.spec.pano) { const u1 = uf - 0.05, u2 = (uf + rear) / 2 - 0.06, side = s => { const p = []; for (let i = 0; i <= 10; i++) { const u = u1 + (u2 - u1) * i / 10; p.push(V(S.xOf(u), roofY(u) + 0.022, s * S.W * 0.27)); } return sweep(p, 0.05, 0.02, V(0, 1, 0)); }; bar([bow(uf, 0.09), bow(u1), bow(u2), side(1), side(-1)], '파노라마 선루프 틀', '파노라마 선루프 틀', 5); for (let i = 1; i <= 2; i++) bar(bow(u2 + (rear - u2) * i / 2), '지붕 가로대', '지붕 가로대', 5); }
+  else for (let i = 0; i < nBow; i++) bar(bow(uf + (rear - uf) * i / (nBow - 1), i ? 0.05 : 0.09), '지붕 가로대', '지붕 가로대', 5);
+  // 앞 끝: 라디에이터를 받치는 틀
+  { const rad = bItems.find(o => /라디에이터/.test(o.ko)); if (rad) { const b = new THREE.Box3().setFromObject(rad.g), x = (b.min.x + b.max.x) / 2, y1 = b.max.y + 0.035, y0 = Math.max(b.min.y, R + 0.08), z = Math.max(b.max.z, -b.min.z) + 0.035;
+    bar([D.box(x, y1, 0, 0.06, 0.045, z * 2 + 0.05), ...[1, -1].map(q => D.box(x, (y0 + y1) / 2, q * z, 0.05, y1 - y0, 0.035)), ...[1, -1].map(q => D.box(x + 0.02, y1 - 0.03, q * z * 0.5, 0.02, 0.05, 0.05))], '라디에이터 지지 틀', '라디에이터 지지 틀', 0, sp.frame || sp.ev ? FRAME_MAT : CAST_MAT); } }
+  if (sp.ev && sp.motor !== 'front') { const y = Math.min(R + 0.28, S.yt(S.uOf(xf + 0.35)) - 0.24); bar([D.box(xf + 0.24, y - 0.1, 0, 0.42, 0.02, 0.66 * kz), D.box(xf + 0.44, y, 0, 0.02, 0.2, 0.66 * kz), D.box(xf + 0.04, y, 0, 0.02, 0.2, 0.66 * kz), D.box(xf + 0.24, y, 0.33 * kz, 0.42, 0.2, 0.02), D.box(xf + 0.24, y, -0.33 * kz, 0.42, 0.2, 0.02)], '앞 트렁크 통', '앞 트렁크 통', 0, DASH_MAT); }
+  // 뒤 끝: 세단은 뒷좌석 뒤 선반, 해치백·SUV는 뒷문 테두리, 픽업은 칸막이와 적재함
+  if (T.cab) {
+    const xc = S.xOf(T.cab) + 0.03, x1 = -S.L / 2 + 0.1, w = 2 * Math.min(S.zEdge(T.cab / 2, S.belt(T.cab / 2) - 0.1) - 0.07, 0.8), yB = low + 0.26, h = Math.max(0.3, S.belt(T.cab / 2) - yB - 0.05), len = xc - 0.08 - x1, cx = (xc - 0.08 + x1) / 2;
+    bar([D.box(xc, (low + S.belt(T.cab)) / 2, 0, 0.03, S.belt(T.cab) - low - 0.05, w * 0.95), D.box(xc, roofY(T.cab + 0.02) - 0.02, 0, 0.04, 0.05, w * 0.8)], '객실 뒤 칸막이', '객실 뒤 칸막이', 3);
+    bar([D.box(cx, yB, 0, len, 0.03, w), ...Array.from({ length: 9 }, (_, i) => D.box(cx, yB + 0.02, (i - 4) * w / 9.5, len * 0.97, 0.014, 0.05)), D.box(cx, yB + h / 2, w / 2, len, h, 0.04), D.box(cx, yB + h / 2, -w / 2, len, h, 0.04), D.box(xc - 0.09, yB + h / 2, 0, 0.04, h, w), D.box(x1, yB + h / 2, 0, 0.05, h, w)], '적재함', '적재함', 6);
+  } else if (['sedan', 'fastback'].includes(type)) {
+    const u = uC, y = S.belt(u) - 0.05, w = 2 * (S.zEdge(u, y) - 0.09); bar([D.box(S.xOf(u) - 0.05, y, 0, 0.36, 0.02, w), D.box(S.xOf(u) + 0.12, y - 0.04, 0, 0.03, 0.08, w), sweep([V(S.xOf(u) + 0.1, y - 0.05, w * 0.45), V(S.xOf(u) + 0.05, low + 0.25, 0.1)], 0.05, 0.02), sweep([V(S.xOf(u) + 0.1, y - 0.05, -w * 0.45), V(S.xOf(u) + 0.05, low + 0.25, -0.1)], 0.05, 0.02)], '뒷좌석 뒤 선반과 버팀대', '뒷좌석 뒤 선반과 버팀대', 3);
+  } else {
+    const u = back + 0.005, yt = roofY(u), yb = Math.max(low + 0.18, R + 0.25), p = []; for (const s of [-1, 1]) for (let i = 0; i <= 6; i++) { const y = s < 0 ? yb + (yt - yb) * i / 6 : yt - (yt - yb) * i / 6; p.push(V(S.xOf(u) - 0.02, y, s * (S.zEdge(u, y) - 0.12))); }
+    bar([sweep(p, 0.05, 0.05, V(-1, 0, 0)), D.box(S.xOf(u) - 0.02, yb, 0, 0.06, 0.06, 2 * (S.zEdge(u, yb) - 0.12))], '뒷문 테두리 뼈대', '뒷문 테두리 뼈대', 4);
   }
-  const xD = S.xOf(T.A) - 0.12, yB = S.belt(T.A), wD = (Math.min(S.zEdge(T.A - 0.05, yB - 0.06), S.zEdge(T.A, yB - 0.25)) - 0.07) * 2;
+  const xD = xDash, yB = S.belt(T.A), wD = (Math.min(S.zEdge(T.A - 0.05, yB - 0.06), S.zEdge(T.A, yB - 0.25)) - 0.07) * 2;
   const fwT = Math.min(yB - 0.1, S.yt(S.uOf(xD + 0.22)) - 0.03), fwB = low + 0.02;   // 짧은 보닛에서는 보닛선 아래로 낮춤
   addItem(put(new RoundedBoxGeometry(0.03, fwT - fwB, wD, 2, 0.01), FRAME_MAT, V(xD + 0.2, (fwT + fwB) / 2, 0)), 'cabin', '방화벽', '방화벽', { order: 0 });
   addItem([
@@ -2357,8 +2505,8 @@ function addCabin() {
     put(new RoundedBoxGeometry(0.02, 0.13, 0.62, 2, 0.008), SCREEN_MAT, V(xD - 0.19, yB - 0.05, -0.18), [0, 0, -0.15]),
     put(new THREE.TorusGeometry(0.175, 0.016, 10, 40), DASH_MAT, V(xD - 0.34, yB - 0.13, -0.37), [0, Math.PI / 2, 0]),
   ], 'cabin', '대시보드와 운전대', '대시보드와 운전대', { order: 2 });
-  addItem(put(new RoundedBoxGeometry(0.85, 0.2, 0.2, 3, 0.05), DASH_MAT, V(xD - 0.62, low + (chassisOf(curSel()).key === 'fr' ? 0.3 : 0.2), 0)), 'cabin', '센터 콘솔', '센터 콘솔', { order: 1 });
-  const xRow1 = Math.min(xD - 0.95, S.xOf(T.bp) + 0.12), rowMin = Math.max(S.xOf(back) + 0.3, S.wheelsX[1] + (T.cab ? 0.3 : 0.05));
+  addItem(put(new RoundedBoxGeometry(0.85, 0.2, 0.2, 3, 0.05), DASH_MAT, V(xD - 0.62, low + (['FR', '4WD', 'AWD'].includes(sp.drive) && !sp.ev && !sp.frame ? 0.3 : 0.2), 0)), 'cabin', '센터 콘솔', '센터 콘솔', { order: 1 });
+  const xRow1 = T.cab ? Math.min(xD - 0.8, S.xOf(T.bp) + 0.27) : Math.min(xD - 0.95, S.xOf(T.bp) + 0.12), rowMin = T.cab ? S.xOf(back) + 0.27 : Math.max(S.xOf(back) + 0.3, S.wheelsX[1] + 0.05);
   // 지붕선 안에 들어가는 등받이 높이
   const roomFor = x => Math.min(S.yt(S.uOf(x - 0.42)), S.yt(S.uOf(x - 0.28))) - 0.05 - (low + 0.24) - 0.17;
   const seat = (x, z, w, ko, order, mat) => {
@@ -2370,7 +2518,7 @@ function addCabin() {
   };
   const sm = S.L > 4.6 ? SEAT_MAT2 : SEAT_MAT, zS = Math.min(0.38, S.W * 0.2);
   seat(xRow1, -zS, 0.5, '운전석', 3, sm); seat(xRow1, zS, 0.5, '조수석', 3, sm);
-  if (xRow1 - 0.62 > rowMin) {
+  if (xRow1 - (T.cab ? 0.5 : 0.62) > rowMin) {
     let x2 = Math.max(rowMin, xRow1 - 0.88); while (roomFor(x2) < 0.46 && x2 < xRow1 - 0.7) x2 += 0.02;
     seat(x2, 0, S.W * 0.68, '뒷좌석', 4, sm);
     const x3 = x2 - 0.85;                                     // 큰 SUV와 승합차의 3열
@@ -2385,7 +2533,7 @@ function voxelsOf(it) {
   const set = new Set(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
   it.g.updateMatrixWorld(true);
   it.g.traverse(m => {
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.isInstancedMesh || m.userData.noVox) return;
     const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, at = i => I ? I.getX(i) : i;
     for (let i = 0; i < n; i += 3) {
       a.fromBufferAttribute(P, at(i)).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(P, at(i + 1)).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(P, at(i + 2)).applyMatrix4(m.matrixWorld);
@@ -2402,6 +2550,7 @@ function voxelsOf(it) {
 const occN = () => new Uint8Array(VN[0] * VN[1] * VN[2]);
 // 길: 제자리에서 빠져나가는 순서 [[dx,dy,dz], …] (칸 단위). 조립은 이 길을 거꾸로 감
 function pathsOf(it) {
+  if (it.kit) return [[[0, 60, 0]], [[0, 6, 0], [4, 0, 0], [0, 60, 0]], [[0, 6, 0], [-4, 0, 0], [0, 60, 0]]];
   const out = [[[0, 60, 0]]], sz = it.home.z > 0.05 ? -1 : it.home.z < -0.05 ? 1 : 0;
   if (sz) for (const d of [3, 5, 7, 9, 13, 17, 22]) out.push([[0, 0, sz * d], [0, 60, 0]]);
   if (sz) for (const h of [2, 5]) for (const d of [4, 8, 14, -4, -8]) out.push([[0, h, 0], [0, 0, sz * d], [0, 60, 0]]);
@@ -2429,16 +2578,17 @@ function blocked(it, path, occ, stamp, id, limit) {
   return hit * step / V.length;
 }
 const CLEAR = 0.04;
-function planPaths(stages) {
+let sliceAt = 0; const breathe = async () => { if (performance.now() - sliceAt > 9) { await new Promise(r => setTimeout(r)); sliceAt = performance.now(); } };
+async function planPaths(stages, alive) {
   const occ = occN(), stamp = new Uint16Array(occ.length), list = bItems.filter(o => stages.includes(o.stage));
-  list.forEach((it, i) => { it.vox = voxelsOf(it); it.vid = i + 1; for (const c of it.vox) occ[c]++; });
+  for (const [i, it] of list.entries()) { it.vox = voxelsOf(it); it.vid = i + 1; for (const c of it.vox) occ[c]++; await breathe(); if (!alive()) return null; }
   const near = [];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) near.push(a + VN[0] * (b + VN[1] * c));
-  const tryOut = it => {                                     // 가장 덜 걸리는 길
+  const tryOut = async it => {                                     // 가장 덜 걸리는 길
     for (const c of it.vox) { occ[c]--; }
     for (const c of it.vox) for (const d of near) stamp[c + d] = it.vid;   // 맞닿는 면은 걸린 것으로 치지 않음
     let best = null;
-    for (const p of pathsOf(it)) { const h = blocked(it, p, occ, stamp, it.vid, best ? best.h : 1); if (!best || h < best.h) best = { p, h }; if (h <= CLEAR) break; }
+    for (const p of pathsOf(it)) { const h = blocked(it, p, occ, stamp, it.vid, best ? best.h : 1); if (!best || h < best.h) best = { p, h }; if (h <= CLEAR) break; await breathe(); }
     for (const c of it.vox) occ[c]++;
     return best;
   };
@@ -2451,7 +2601,8 @@ function planPaths(stages) {
       let pick = null;
       for (const p of rest) {
         if (pick && p[0].order !== undefined) break;         // 실내와 골격은 정해 둔 순서를 지킴
-        const r = p.map(tryOut), h = Math.max(...r.map(o => o.h));
+        const r = []; for (const o of p) r.push(await tryOut(o)); if (!alive()) return null;
+        const h = Math.max(...r.map(o => o.h));
         if (!pick || h < pick.h) pick = { p, r, h };
         if (h <= CLEAR) break;
       }
@@ -2562,32 +2713,69 @@ function useSimplePanels() {
   modelNote.textContent = '실제 모델을 불러오지 못해 겉은 단순 모델로 조립합니다.';
 }
 
+// 처음 나타나는 순간 끊기지 않게, 모든 부품을 작은 화면에 조금씩 미리 그려 그래픽 카드에 올려 둠
+async function warmUp(alive) {
+  const rt = new THREE.WebGLRenderTarget(16, 16), all = []; bRoot.traverse(o => { if (o.isMesh) all.push([o, o.visible, o.frustumCulled]); });
+  const up = bRoot.children.map(o => [o, o.visible]); all.forEach(([o]) => { o.visible = false; o.frustumCulled = false; }); up.forEach(([o]) => { if (!o.isMesh) o.visible = true; });
+  const inner = bKits.map(K => K.inner.visible); bKits.forEach(K => { K.inner.visible = true; }); const sh = renderer.shadowMap.enabled;
+  for (let i = 0; i < all.length && alive(); i += 14) {
+    const part = all.slice(i, i + 14); part.forEach(([o]) => { o.visible = true; }); renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); part.forEach(([o]) => { o.visible = false; });
+    await new Promise(r => requestAnimationFrame(r));
+  }
+  all.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; }); up.forEach(([o, v]) => { o.visible = v; }); bKits.forEach((K, i) => { K.inner.visible = inner[i]; }); rt.dispose();
+}
+
 async function startBuild(sel) {
   clearGLB(); stopSF(); leaveUnder(); leaveBuild(); preferBuild = true; preferUnder = false;
   const token = ++bToken, c = chassisOf(sel);
   setMode('build', '조립에 쓸 부품을 불러오는 중입니다…');
   buildBtn.textContent = '조립 과정 끝내기'; buildPanel.hidden = buildBar.hidden = false; car.visible = false;
-  let meta;
-  try { [meta] = await Promise.all([loadPlatform(c.key), partsReady]); }
+  let parts;
+  await new Promise(r => setTimeout(r, 30));                   // 버튼과 안내가 먼저 보이게
+  try { [parts] = await Promise.all([chassisParts(c), partsReady]); }
   catch (e) { console.warn(e); if (token === bToken) { preferBuild = false; setMode('proc', '부품을 불러오지 못했습니다. car-underbody 폴더가 함께 있는지 확인해 주세요.'); } return; }
   if (token !== bToken) return;
   bRoot = new THREE.Group(); bItems = []; bWait = false;
   PANEL_MATS.forEach(m => { m.side = THREE.DoubleSide; m.needsUpdate = true; });
   sun.intensity = 3; sun.shadow.radius = 2; ring.visible = false; hemi.intensity = 0.3; floor.material.envMapIntensity = 0.5; floor.material.color.set(0xdfe3ec); scene.background.set(0xe5e6e9);
-  addChassis(meta, c); addCabin(); bRoot.updateMatrixWorld(true);
-  const order = c.key === 'ladder' ? ['wheel', 'axle', 'frame', 'power', 'floor', 'cabin', 'bone'] : ['wheel', 'susp', 'power', 'floor', 'cabin', 'bone'];
-  bRoot.userData = { plan: planPaths(order), ev: c.key === 'ev' };
+  bKits = []; bPack = null; bNuts = null; const alive = () => token === bToken, root = bRoot;
+  addChassis(parts, c); await breathe(); if (!alive()) return; addCabin(c.sp); await breathe(); if (!alive()) return; addPower(c, parts); bRoot.updateMatrixWorld(true);
+  const order = c.key === 'ladder' ? ['wheel', 'axle', 'frame', 'power', 'floor', 'cabin', 'bone'] : c.key === 'ev' ? ['wheel', 'battery', 'susp', 'epower', 'floor', 'cabin', 'bone'] : c.key === 'fr' || c.sp.drive === 'AWD' ? ['wheel', 'rdrive', 'susp', 'power', 'floor', 'cabin', 'bone'] : ['wheel', 'susp', 'power', 'floor', 'cabin', 'bone'];
+  bItems.forEach(o => { if (o.stage === 'power' && c.key === 'ev') o.stage = 'epower'; });
+  const ck = sel.name + '|' + sel.code; let plan;
+  if (planCache.has(ck)) plan = planCache.get(ck).map(s => ({ ...s, items: s.items.map(([i, path, hit]) => Object.assign(bItems[i], { path, hit })) }));
+  else { plan = await planPaths(order, alive); if (!plan) return; planCache.set(ck, plan.map(s => ({ ...s, items: s.items.map(o => [bItems.indexOf(o), o.path, o.hit]) }))); }
+  carRoot.add(bRoot); await warmUp(alive); if (!alive()) return;
+  bKits.forEach(K => K.steps.forEach(s => s.pose(0)));
+  bRoot.userData = { plan, ev: c.key === 'ev', sp: c.sp };
+  document.getElementById('bSpec').innerHTML = specText(c.sp).join('<br>');
   // 실제 모델이 제자리에 놓인 뒤 바닥에 차 그림자를 드리우는 보이지 않는 물체
   bShade = new THREE.Mesh(car.children[0].geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); bShade.castShadow = true; bShade.visible = false; bOwn.push(bShade.material); bRoot.add(bShade);
-  carRoot.add(bRoot);
   loadBuildReal(sel, token); timeline();
-  if (bReal.state !== 'fail') modelNote.textContent = '바퀴부터 위로 쌓고, 겉은 실제 모델의 부품을 내려 완성합니다. 하부와 골격은 유형별 대표 구조입니다. 실제 공장은 차체를 먼저 용접해 만들고 시트를 문으로 넣지만, 여기서는 안이 보이도록 아래부터 쌓습니다.';
+  if (bReal.state !== 'fail') modelNote.textContent = '바퀴부터 위로 쌓고, 겉은 실제 모델의 부품을 내려 완성합니다. 엔진과 하부, 골격은 이 차의 구동 방식과 제원에 맞춘 대표 형상이며 제조사 도면은 아닙니다. 실제 공장은 차체를 먼저 용접해 만들고 시트를 문으로 넣지만, 여기서는 안이 보이도록 아래부터 쌓습니다.';
   tween = null; bAuto = true; seekBuild(0); setPlaying(true);
 }
 function timeline() {
   let t = 0.3; bStages = []; bSteps = [];
   const push = (k, title, dur, more) => { if (!bStages.length || bStages.at(-1).k !== k) bStages.push({ k, t }); const s = { k, title, t, dur, ...more }; bSteps.push(s); t += dur * 0.82; return s; };
-  for (const s of bRoot.userData.plan) push(s.k, s.title, s.items[0].path.length > 1 ? 1.35 : 1.05, { items: s.items });
+  const sp = bRoot.userData.sp, kitSteps = (K, key) => { K.t0 = t; K.at = K.steps.map((s, i) => push(key(s, i), s.title, s.dur * 0.72, { kit: K, i }).t); K.t1 = t; };
+  const plan = bRoot.userData.plan, lastSusp = plan.findLastIndex(s => s.k === (sp.frame ? 'axle' : 'susp'));
+  bCams = [{ t: 0, c: [0, 0.35, 0], d: 1 }]; const cam = (at, c, d, a) => bCams.push({ t: at, c, d, a });
+  const kitAt = plan.findIndex(s => s.items[0].kit), ff = !sp.ev && ['FF', 'AWD'].includes(sp.drive);
+  plan.forEach((s, j) => {
+    const o = s.items[0], K = o.kit, label = j < kitAt && s.k === 'power' ? 'pre' : j < kitAt && s.k === 'epower' ? 'epre' : s.k;
+    if (K) {
+      const L = o.path.map(l => l.slice()); L.at(-1)[1] = Math.round((sp.ev ? 0.72 : 0.85) / VX); o.path = L; o.off = L.reduce((a, l) => a.map((v, i) => v + l[i] * VX), [0, 0, 0]);
+      const at = o.home.toArray().map((v, i) => v + o.off[i] + (i === 1 ? sp.ev ? 0.03 : 0.12 : 0)), side = o.home.x < 0 ? -2.25 : -0.85;
+      cam(t - 0.2, at, sp.ev ? 0.18 : 0.225, sp.ev ? side : 0.62);
+      let key = sp.ev ? 'motor' : 'engine'; kitSteps(K, s0 => { if (/^플라이휠/.test(s0.title)) { key = 'gear'; cam(t, at, ff ? 0.25 : 0.31, ff ? -0.75 : 2.35); } else if (s0.title === '발전기') { key = 'acc'; cam(t, at, 0.24, 0.62); } return key; });
+      cam(t - 0.1, [o.home.x * 0.5, 0.5, 0], 0.72);
+    }
+    push(label, s.title, (o.path.length > 1 ? 1.35 : 1.05) + (o.bolts ? 0.45 : 0) + (K ? 0.6 : 0), { items: s.items });
+    if (K) cam(t, [0, 0.35, 0], 0.95);
+    if (o.pair === 'tray' && bPack && !bPack.done) { cam(t - 0.2, [0, 0.3, 0], 0.66); kitSteps(bPack, () => 'battery'); cam(t, [0, 0.35, 0], 0.95); }
+    if (j === lastSusp && bNuts) push(s.k, `휠 너트 ${bNuts.list.length}개`, 1.2, { nuts: true });
+  });
   const panels = bItems.filter(o => o.stage === 'body');
   bRoot.userData.realAt = t += 0.4;
   if (panels.length) {
@@ -2599,7 +2787,7 @@ function timeline() {
   bStages.forEach(s => { const b = document.createElement('button'); b.textContent = stageName(s.k)[0]; b.onclick = () => { seekBuild(s.t); setPlaying(true); }; el.append(b); s.b = b; });
   bShown = '';
 }
-const stageName = k => STAGES[k === 'power' && bRoot.userData.ev ? 'battery' : k];
+const stageName = k => STAGES[k];
 function setPlaying(p) {
   if (p && bT >= bEnd - 0.01) { bAuto = true; seekBuild(0); }
   bPlaying = p; bLast = performance.now(); bPlay.textContent = p ? '일시정지' : bT >= bEnd - 0.01 ? '다시 보기' : '재생';
@@ -2608,6 +2796,13 @@ let bShown = '';
 const pathPos = new THREE.Vector3();
 // 부품이 길을 따라 e(1 바깥 ~ 0 제자리)만큼 떨어진 자리
 function poseItem(o, k) {
+  if (o.bolts) { const q = Math.max(0, (k - 0.68) / 0.32); if (q !== o.bk) { o.bk = q; o.bolts.m.visible = q > 0; if (q > 0) DT().poseBolts(o.bolts.m, o.bolts.list, q); } k = Math.min(1, k / 0.7); }
+  if (o.kit) {                                                // 작업대 위에 떠 있다가, 조립이 끝나면 차로 내려옴
+    const K = o.kit, e = 1 - ease(k); o.g.visible = bT >= K.t0; if (!o.g.visible) return;
+    K.seal(k > 0); if (K.xray) { const i = K.steps.findIndex((s, j) => bT < K.at[j]); K.xray(i > 1 && i <= K.rayTo + 1 && k <= 0); }
+    pathPos.copy(o.home); let d = e * o.path.reduce((a, l) => a + Math.hypot(...l), 0); for (const l of o.path) { const n = Math.hypot(...l), q = Math.min(1, Math.max(0, d / n)); d -= n; pathPos.x += l[0] * VX * q; pathPos.y += l[1] * VX * q; pathPos.z += l[2] * VX * q; }
+    o.g.position.copy(pathPos); return;
+  }
   o.g.visible = k > 0; if (k <= 0 || (k >= 1 && o.done)) { if (k <= 0) o.done = false; return; }
   o.done = k >= 1; pathPos.copy(o.home);
   if (k < 1 && o.stage === 'wheel' && !o.drop) {                         // 바퀴는 바닥을 굴러 들어옴
@@ -2631,15 +2826,18 @@ function seekBuild(t) {
   if (needReal) stage.classList.toggle('blend', blend);
   for (const s of bSteps) {
     const k = Math.min(1, Math.max(0, (bT - s.t) / s.dur)); if (k > 0 && k < 1 || (k >= 1 && !now)) now = k < 1 ? s : now;
-    if (s.items) for (const o of s.items) poseItem(o, k); else if (ready) poseReal(bReal.steps[s.real], k);
+    if (s.items) for (const o of s.items) poseItem(o, k); else if (s.kit) s.kit.steps[s.i].pose(k); else if (s.nuts) { if (s.pk !== k) { s.pk = k; bNuts.m.visible = k > 0; if (k > 0) DT().poseBolts(bNuts.m, bNuts.list, k); } } else if (ready) poseReal(bReal.steps[s.real], k);
   }
   if (needReal && ready) flushReal();
+  if (bPack) { bPack.root.visible = bT >= bPack.t0; bPack.seal(bT > bPack.t1 + 0.6); }
+  if (bNuts) bNuts.m.visible = bT > (bSteps.find(s => s.nuts)?.t ?? 1e9);
   // 겉이 다 덮이면 안쪽 대표 부품은 치우고 실제 모델만 남김
   if (needReal) {
     const reals = bSteps.filter(s => s.real !== undefined), first = reals[0], on = bT >= first.t + first.dur * 0.9;
     const wheel = reals.find(s => s.title === '실제 바퀴'), wheelOn = bT >= (wheel ? wheel.t + 0.02 : first.t + first.dur), last = bT >= (reals.length > 1 ? reals.at(-1).t + reals.at(-1).dur * 0.7 : first.t + first.dur);
     // 대표 골격은 유형별 치수라 실제 차체보다 조금 클 수 있어, 진짜 차체가 앉으면 치움
     for (const s of bSteps) if (s.items && (last || (on && s.k === 'bone') || (wheelOn && s.k === 'wheel'))) s.items.forEach(o => { o.g.visible = false; });
+    if (last && bPack) bPack.root.visible = false; if (wheelOn && bNuts) bNuts.m.visible = false;
     bShade.visible = bT >= first.t + first.dur * 0.6;
   }
   const i = Math.max(0, bStages.findLastIndex(s => bT >= s.t)), st = bStages[i];
@@ -2654,11 +2852,15 @@ function seekBuild(t) {
   if (bAuto) {
     // 위에서 내려다보다가 조금씩 돌며 낮아져 앞 대각선에서 끝남
     const q = Math.min(1, bT / (bEnd - HOLD)), a = 0.72 - (1 - q) * 1.5, el = 0.24 + 0.4 * (1 - ease(q)), R = 7.2 * Math.max(S.L / 4.7, S.H / 1.65) * Math.max(1, 1.45 / camera.aspect);
-    controls.target.set(0, 0.45 * q - 0.1, 0);                 // 아래쪽 조작 막대에 가리지 않게 차를 화면 위쪽에 둠
-    camera.position.set(Math.cos(a) * Math.cos(el) * R, 0.3 + Math.sin(el) * R, Math.sin(a) * Math.cos(el) * R);
+    // 지금 조립하는 곳으로 다가갔다가 물러남
+    const j = Math.max(0, bCams.findLastIndex(c => bT >= c.t)), A = bCams[Math.max(0, j - 1)], B = bCams[j], m = ease(Math.min(1, (bT - B.t) / 1.1)), z = A.d + (B.d - A.d) * m, near = Math.min(1, (1 - z) * 1.6), ang = c => c.a ?? (c === A ? B.a : A.a) ?? 0.62;
+    controls.target.set(A.c[0] + (B.c[0] - A.c[0]) * m, (A.c[1] + (B.c[1] - A.c[1]) * m) * near + (0.45 * q - 0.1) * (1 - near) - near * 0.16 * z, A.c[2] + (B.c[2] - A.c[2]) * m);   // 아래쪽 조작 막대에 가리지 않게 차를 화면 위쪽에 둠
+    const e2 = el * (1 - near) + 0.36 * near, a2 = a * (1 - near) + near * (ang(A) + (ang(B) - ang(A)) * m), r2 = R * z;
+    camera.position.set(controls.target.x + Math.cos(a2) * Math.cos(e2) * r2, (0.3 * (1 - near) + controls.target.y * near) + Math.sin(e2) * r2, controls.target.z + Math.sin(a2) * Math.cos(e2) * r2);
   }
   if (bSel) { bSel = null; underTag.hidden = true; underPick = null; }
-  movedAt = performance.now(); redraw();
+  // 재생 중에는 그림자를 세 번에 한 번만 다시 계산
+  movedAt = performance.now(); dirty = true; if (!bPlaying || ++bShadowN % 3 === 0) renderer.shadowMap.needsUpdate = true;
 }
 function stepBuild(now) {
   if (!bPlaying || !bRoot) return;
@@ -2671,6 +2873,7 @@ function leaveBuild() {
   if (buildPanel.hidden) return;
   bPlaying = false; bShown = ''; buildPanel.hidden = buildBar.hidden = true; buildBtn.textContent = '조립 과정 보기';
   if (bRoot) { carRoot.remove(bRoot); bRoot = null; }
+  bKits.forEach(K => K.dispose()); bKits = []; bPack = bNuts = null;
   bOwn.forEach(o => o.dispose()); bOwn = []; bItems = []; bSteps = []; bSel = null; bShade = null; underPick = null; underTag.hidden = true;
   PANEL_MATS.forEach(m => { m.side = THREE.FrontSide; m.needsUpdate = true; });
   sun.intensity = 2.2; sun.shadow.radius = 4; ring.visible = true; hemi.intensity = 0.5; floor.material.envMapIntensity = 1; floor.material.color.set(0xe7ebee); scene.background.set(0xeef1f3); car.visible = true; redraw();
@@ -2692,11 +2895,11 @@ async function pickBuild(ray, xy) {
     if (bReal !== R) return;
     if (h && h.position3D && h.instanceID != null) { const C = sf.calib, k = S.L / C.L, d = add(h.position3D.slice(0, 3), C.c, -1); hit = { ko: R.label[h.instanceID] || '차체', point: new THREE.Vector3(dot(d, C.F) * k, (dot(h.position3D, C.U) - (C.ground ?? 0)) * k, dot(d, cross(C.F, C.U)) * k) }; }
   }
-  if (!hit) { const h = ray.intersectObjects(bRoot.children.filter(g => g.visible && g !== bShade), true).find(h => h.object.isMesh); if (h) hit = { ko: h.object.userData.ko, point: h.point, mesh: h.object }; }
+  if (!hit) { bRoot.traverse(o => { if (o.isInstancedMesh) o.boundingSphere = null; }); const h = ray.intersectObjects(bRoot.children.filter(g => g.visible && g !== bShade), true).find(h => { if (!h.object.isMesh || h.object.material.transparent && h.object.material.opacity < 0.5) return false; for (let o = h.object; o && o !== bRoot; o = o.parent) if (!o.visible) return false; return true; }); if (h) hit = { ko: h.object.userData.ko, point: h.point, mesh: h.object }; }
   bSel = hit; underPick = hit ? { mesh: hit.mesh, pos: hit.point } : null;
   underTag.hidden = !hit; if (hit) underTag.textContent = hit.ko; dirty = true;
 }
-if (/[?&]debug\b/.test(location.search)) window.__under = () => ({ renderer, scene, sun, car, tick, underRoot, S, mode, camera, controls, chassisOf, CARS, GENS, brandSel, modelSel, genSel, underShow, bRoot, bItems, bSteps, bStages, bReal, bWait, bT, bEnd, startBuild, bPlaying, seekBuild, setPlaying });
+if (/[?&]debug\b/.test(location.search)) window.__under = () => ({ renderer, scene, sun, car, tick, underRoot, S, mode, camera, controls, chassisOf, CARS, GENS, brandSel, modelSel, genSel, underShow, bRoot, bItems, bSteps, bStages, bReal, bWait, bKits, bPack, bCams, specOf, curSel, bT, bEnd, startBuild, bPlaying, seekBuild, setPlaying });
 
 brandSel.onchange = () => { fillModels(); selectCar(); };
 modelSel.onchange = selectCar;
